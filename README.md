@@ -14,7 +14,6 @@
   </p>
 
   <p>
-    <a href="#-download-beta-v100-beta1"><strong>Download Beta</strong></a> &bull;
     <a href="#-why-holoo-plus"><strong>Features</strong></a> &bull;
     <a href="#-holoo-54-vs-holoo-plus"><strong>Comparison</strong></a> &bull;
     <a href="#-migrating-from-holoo-54"><strong>Migration</strong></a>
@@ -61,23 +60,6 @@
 - **Wallets:** Cash / Wallet (`نقدی / کیف پول`), Gold & Reserve (`طلا و اندوخته`)
 
 </details>
-
----
-
-## 📦 Download Beta (`v1.0.0-beta.1`)
-
-Visit the [**Releases page**](https://github.com/x1cen/holoo/releases) to download the latest beta build:
-
-| File | Architecture | Recommended For |
-|---|---|---|
-| `holoo-plus-release-arm64-v8a.apk` | `arm64-v8a` | Most modern Android phones & tablets *(smallest & recommended)* |
-| `holoo-plus-release-armeabi-v7a.apk` | `armeabi-v7a` | Older 32-bit ARM Android devices |
-| `holoo-plus-release-x86_64.apk` | `x86_64` | 64-bit emulators, Chromebooks & desktop subsystems |
-| `holoo-plus-release-x86.apk` | `x86` | Legacy 32-bit emulators |
-| `holoo-plus-release-universal.apk` | Universal | Single APK compatible with all Android 8.0+ devices |
-| `holoo-plus-release.aab` | App Bundle | Play Store distribution |
-
-Checksum verification (`SHA256SUMS-release.txt`) is attached to every release.
 
 ---
 
