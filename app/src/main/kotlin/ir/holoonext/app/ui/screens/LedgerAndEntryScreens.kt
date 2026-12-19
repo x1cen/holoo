@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,13 +33,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,12 +54,17 @@ import ir.holoonext.app.core.jalali.JalaliDate
 import ir.holoonext.app.core.money.MoneyFormatter
 import ir.holoonext.app.data.local.entity.CategoryType
 import ir.holoonext.app.data.local.entity.TransactionEntity
+import ir.holoonext.app.data.local.entity.TransactionSourceType
 import ir.holoonext.app.data.local.entity.TransactionType
 import ir.holoonext.app.ui.HolooUiState
 import ir.holoonext.app.ui.components.AmountKeypadSheet
 import ir.holoonext.app.ui.components.EmptyStateCard
+import ir.holoonext.app.ui.components.HolooSegmentedControl
 import ir.holoonext.app.ui.components.JalaliDatePickerDialog
 import ir.holoonext.app.ui.components.MoneyText
+import ir.holoonext.app.ui.components.categoryIcon
+import ir.holoonext.app.ui.theme.HolooTheme
+import ir.holoonext.app.ui.theme.parseHexColor
 import ir.holoonext.app.ui.theme.tabularPersian
 import java.time.LocalDate
 
@@ -70,7 +73,6 @@ fun LedgerScreen(
     state: HolooUiState,
     onOpenSmsTriage: () -> Unit,
     onEditTransaction: (TransactionEntity) -> Unit,
-    onDeleteTransaction: (Long) -> Unit,
     onQuickAdd: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
@@ -196,31 +198,17 @@ fun LedgerScreen(
                     }
                     items(dayTxs, key = { it.id }) { tx ->
                         val cat = tx.categoryId?.let { catById[it] }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Surface(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.background) {
-                                TransactionRowCard(
-                                    tx = tx,
-                                    categoryTitle = cat?.title,
-                                    categoryIconKey = cat?.iconKey ?: "category",
-                                    categoryColorHex = cat?.colorHex,
-                                    accountTitle = accById[tx.accountId]?.title,
-                                    unit = state.prefs.currencyUnit,
-                                    persianDigits = state.prefs.persianDigits,
-                                    masked = state.prefs.hideBalances,
-                                    onClick = { onEditTransaction(tx) },
-                                )
-                            }
-                            IconButton(onClick = { onDeleteTransaction(tx.id) }) {
-                                Icon(
-                                    Icons.Rounded.DeleteOutline,
-                                    contentDescription = "حذف",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                        TransactionRowCard(
+                            tx = tx,
+                            categoryTitle = cat?.title,
+                            categoryIconKey = cat?.iconKey ?: "category",
+                            categoryColorHex = cat?.colorHex,
+                            accountTitle = accById[tx.accountId]?.title,
+                            unit = state.prefs.currencyUnit,
+                            persianDigits = state.prefs.persianDigits,
+                            masked = state.prefs.hideBalances,
+                            onClick = { onEditTransaction(tx) },
+                        )
                     }
                 }
             }
@@ -233,17 +221,22 @@ fun LedgerScreen(
 fun QuickAddTransactionSheet(
     state: HolooUiState,
     editing: TransactionEntity? = null,
+    initialMode: Int = 0,
     onDismiss: () -> Unit,
     onSaveTransaction: (TransactionEntity) -> Unit,
     onSaveTransfer: (sourceId: Long, destId: Long, amountRials: Long, feeRials: Long, dateEpochDay: Long, desc: String) -> Unit,
+    onUpdateTransferPair: (primaryId: Long, amountRials: Long, dateEpochDay: Long, desc: String) -> Unit,
+    onDeleteTransaction: (Long) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var mode by remember {
+    val isEditingTransfer = editing?.sourceType == TransactionSourceType.TRANSFER
+    var mode by remember(editing?.id, initialMode) {
         mutableIntStateOf(
-            when (editing?.type) {
-                TransactionType.INCOME -> 1
-                TransactionType.TRANSFER_OUT, TransactionType.TRANSFER_IN -> 2
-                else -> 0
+            when {
+                isEditingTransfer -> 2
+                editing?.type == TransactionType.INCOME -> 1
+                editing != null -> 0
+                else -> initialMode.coerceIn(0, 2)
             }
         )
     }
@@ -279,30 +272,58 @@ fun QuickAddTransactionSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = if (editing != null) "ویرایش تراکنش" else "ثبت سریع تراکنش",
-                style = MaterialTheme.typography.titleLarge,
-            )
-
-            if (editing == null) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    listOf("هزینه", "درآمد", "انتقال").forEachIndexed { idx, label ->
-                        SegmentedButton(
-                            selected = mode == idx,
-                            onClick = {
-                                mode = idx
-                                categoryId = null
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(idx, 3),
-                        ) {
-                            Text(label)
-                        }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = when {
+                        isEditingTransfer -> "ویرایش انتقال وجه"
+                        editing != null -> "ویرایش تراکنش"
+                        else -> "ثبت سریع تراکنش"
+                    },
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                if (editing != null && editing.sourceType != TransactionSourceType.CHECK && editing.sourceType != TransactionSourceType.LOAN_INSTALLMENT) {
+                    TextButton(
+                        onClick = {
+                            onDeleteTransaction(editing.id)
+                            onDismiss()
+                        },
+                    ) {
+                        Icon(
+                            Icons.Rounded.DeleteOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("حذف", color = MaterialTheme.colorScheme.error)
                     }
                 }
+            }
+
+            if (editing == null) {
+                HolooSegmentedControl(
+                    items = listOf("هزینه", "درآمد", "انتقال"),
+                    selectedIndex = mode,
+                    onSelect = { idx ->
+                        mode = idx
+                        categoryId = null
+                    },
+                    selectedColors = listOf(
+                        HolooTheme.semantic.expense,
+                        HolooTheme.semantic.income,
+                        HolooTheme.semantic.transfer,
+                    ),
+                )
             }
 
             // Amount card (opens calculator keypad)
@@ -339,33 +360,55 @@ fun QuickAddTransactionSheet(
                 }
             }
 
-            // Account selector
-            Text(if (mode == 2) "حساب مبدأ" else "حساب", style = MaterialTheme.typography.labelLarge)
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                state.accounts.forEach { acc ->
-                    FilterChip(
-                        selected = accountId == acc.id,
-                        onClick = { accountId = acc.id },
-                        label = { Text(acc.title) },
-                    )
-                }
-            }
-
-            if (mode == 2) {
-                Text("حساب مقصد", style = MaterialTheme.typography.labelLarge)
+            // Account selector (hidden when editing an existing transfer pair)
+            if (!isEditingTransfer) {
+                Text(if (mode == 2) "حساب مبدأ" else "حساب", style = MaterialTheme.typography.labelLarge)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    state.accounts.filter { it.id != accountId }.forEach { acc ->
+                    state.accounts.forEach { acc ->
                         FilterChip(
-                            selected = destAccountId == acc.id,
-                            onClick = { destAccountId = acc.id },
+                            selected = accountId == acc.id,
+                            onClick = {
+                                accountId = acc.id
+                                if (destAccountId == acc.id) {
+                                    destAccountId = state.accounts.firstOrNull { it.id != acc.id }?.id ?: acc.id
+                                }
+                            },
                             label = { Text(acc.title) },
                         )
+                    }
+                }
+            }
+
+            if (mode == 2 && !isEditingTransfer) {
+                if (state.accounts.size < 2) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = HolooTheme.semantic.warningContainer,
+                    ) {
+                        Text(
+                            text = "برای انتقال وجه ابتدا یک حساب دوم از بخش حساب‌ها اضافه کنید.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = HolooTheme.semantic.onWarningContainer,
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                } else {
+                    Text("حساب مقصد", style = MaterialTheme.typography.labelLarge)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        state.accounts.filter { it.id != accountId }.forEach { acc ->
+                            FilterChip(
+                                selected = destAccountId == acc.id,
+                                onClick = { destAccountId = acc.id },
+                                label = { Text(acc.title) },
+                            )
+                        }
                     }
                 }
                 Surface(
@@ -388,7 +431,7 @@ fun QuickAddTransactionSheet(
                         )
                     }
                 }
-            } else {
+            } else if (!isEditingTransfer) {
                 Text("دسته‌بندی", style = MaterialTheme.typography.labelLarge)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -398,6 +441,14 @@ fun QuickAddTransactionSheet(
                         FilterChip(
                             selected = categoryId == cat.id,
                             onClick = { categoryId = if (categoryId == cat.id) null else cat.id },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = categoryIcon(cat.iconKey),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = parseHexColor(cat.colorHex),
+                                )
+                            },
                             label = { Text(cat.title) },
                         )
                     }
@@ -470,16 +521,26 @@ fun QuickAddTransactionSheet(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onDismiss, modifier = Modifier.weight(0.35f)) {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .weight(0.35f)
+                        .height(50.dp),
+                ) {
                     Text("انصراف")
                 }
                 Button(
                     onClick = {
-                        if (amountRials <= 0L || accountId == 0L) return@Button
-                        if (mode == 2 && editing == null) {
+                        if (amountRials <= 0L) return@Button
+                        if (isEditingTransfer && editing != null) {
+                            onUpdateTransferPair(editing.id, amountRials, dateEpoch, description)
+                        } else if (mode == 2 && editing == null) {
+                            if (accountId == 0L || destAccountId == accountId) return@Button
                             onSaveTransfer(accountId, destAccountId, amountRials, feeRials, dateEpoch, description)
                         } else {
+                            if (accountId == 0L) return@Button
                             val txType = if (mode == 1) TransactionType.INCOME else TransactionType.EXPENSE
                             onSaveTransaction(
                                 (editing ?: TransactionEntity(
@@ -501,13 +562,13 @@ fun QuickAddTransactionSheet(
                         }
                         onDismiss()
                     },
-                    enabled = amountRials > 0L && accountId != 0L && (mode != 2 || destAccountId != accountId),
+                    enabled = amountRials > 0L && (isEditingTransfer || (accountId != 0L && (mode != 2 || (state.accounts.size >= 2 && destAccountId != accountId)))),
                     modifier = Modifier
                         .weight(1f)
                         .height(50.dp),
                     shape = RoundedCornerShape(16.dp),
                 ) {
-                    Text("ذخیره تراکنش")
+                    Text(if (editing != null) "به‌روزرسانی" else "ذخیره تراکنش")
                 }
             }
         }

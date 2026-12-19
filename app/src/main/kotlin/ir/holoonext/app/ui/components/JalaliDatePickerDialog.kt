@@ -2,6 +2,7 @@ package ir.holoonext.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,12 +12,14 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +55,7 @@ fun JalaliDatePickerDialog(
     var viewYear by remember { mutableIntStateOf(initial.year) }
     var viewMonth by remember { mutableIntStateOf(initial.month) }
     var selected by remember { mutableStateOf(initial) }
+    var showYearPicker by remember { mutableStateOf(false) }
 
     val daysInMonth = JalaliDate.lengthOfMonth(viewYear, viewMonth)
     val firstDayOffset = JalaliDate.persianWeekdayIndex(JalaliDate(viewYear, viewMonth, 1).toLocalDate())
@@ -89,19 +93,47 @@ fun JalaliDatePickerDialog(
                             viewYear--
                         } else viewMonth--
                     }) {
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "ماه قبل")
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = "ماه قبل")
                     }
-                    Text(
-                        text = JalaliDate(viewYear, viewMonth, 1).formatMonthYear(persianDigits),
-                        style = MaterialTheme.typography.titleMedium.tabularPersian(persianDigits),
-                    )
+                    TextButton(onClick = { showYearPicker = !showYearPicker }) {
+                        Text(
+                            text = JalaliDate(viewYear, viewMonth, 1).formatMonthYear(persianDigits),
+                            style = MaterialTheme.typography.titleMedium.tabularPersian(persianDigits),
+                        )
+                    }
                     IconButton(onClick = {
                         if (viewMonth == 12) {
                             viewMonth = 1
                             viewYear++
                         } else viewMonth++
                     }) {
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "ماه بعد")
+                        Icon(Icons.Rounded.ChevronLeft, contentDescription = "ماه بعد")
+                    }
+                }
+
+                if (showYearPicker) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        for (yr in (viewYear - 3)..(viewYear + 5)) {
+                            FilterChip(
+                                selected = yr == viewYear,
+                                onClick = {
+                                    viewYear = yr
+                                    showYearPicker = false
+                                },
+                                label = {
+                                    Text(
+                                        text = if (persianDigits) JalaliDate.toPersianDigits(yr.toString()) else yr.toString(),
+                                        style = MaterialTheme.typography.labelMedium.tabularPersian(persianDigits),
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
 

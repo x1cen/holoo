@@ -1,12 +1,48 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- Deep obsidian-emerald luxury base gradient -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="108"
+                android:endY="108">
+                <item android:offset="0.0" android:color="#FF02201C" />
+                <item android:offset="0.52" android:color="#FF064E46" />
+                <item android:offset="1.0" android:color="#FF0F766E" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Soft ambient teal aura behind emblem -->
+    <path android:pathData="M54,10a44,44 0 1,0 0,88a44,44 0 1,0 0,-88z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="48"
+                android:gradientRadius="46">
+                <item android:offset="0.0" android:color="#442DD4BF" />
+                <item android:offset="0.65" android:color="#1614B8A6" />
+                <item android:offset="1.0" android:color="#0002201C" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Architectural diagonal sheen -->
     <path
-        android:fillColor="#0F766E"
-        android:pathData="M0,0h108v108h-108z" />
+        android:fillColor="#14FFFFFF"
+        android:pathData="M0,74 L108,26 L108,52 L0,100 Z" />
+
+    <!-- Subtle bottom depth wave -->
     <path
-        android:fillColor="#115E59"
-        android:pathData="M0,62 Q54,40 108,68 L108,108 L0,108 Z" />
+        android:fillColor="#26021B18"
+        android:pathData="M0,76 Q54,58 108,82 L108,108 L0,108 Z" />
 </vector>

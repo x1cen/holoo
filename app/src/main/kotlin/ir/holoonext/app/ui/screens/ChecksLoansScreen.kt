@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,9 +39,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -69,6 +69,7 @@ import ir.holoonext.app.data.local.entity.LoanType
 import ir.holoonext.app.ui.HolooUiState
 import ir.holoonext.app.ui.components.AmountKeypadSheet
 import ir.holoonext.app.ui.components.EmptyStateCard
+import ir.holoonext.app.ui.components.HolooSegmentedControl
 import ir.holoonext.app.ui.components.JalaliDatePickerDialog
 import ir.holoonext.app.ui.components.MoneyText
 import ir.holoonext.app.ui.theme.HolooTheme
@@ -115,20 +116,15 @@ fun ChecksLoansScreen(
             }
         }
 
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-        ) {
-            listOf("چک‌ها (${JalaliDate.toPersianDigits(state.checks.size.toString())})", "وام و اقساط (${JalaliDate.toPersianDigits(state.loans.size.toString())})")
-                .forEachIndexed { idx, label ->
-                    SegmentedButton(
-                        selected = segment == idx,
-                        onClick = { segment = idx },
-                        shape = SegmentedButtonDefaults.itemShape(idx, 2),
-                    ) { Text(label) }
-                }
-        }
+        HolooSegmentedControl(
+            items = listOf(
+                "چک‌ها (${JalaliDate.toPersianDigits(state.checks.size.toString())})",
+                "وام و اقساط (${JalaliDate.toPersianDigits(state.loans.size.toString())})",
+            ),
+            selectedIndex = segment,
+            onSelect = { segment = it },
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
 
         Spacer(Modifier.height(10.dp))
 
@@ -422,20 +418,19 @@ private fun AddCheckSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("ثبت چک جدید", style = MaterialTheme.typography.titleLarge)
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                CheckType.entries.forEachIndexed { idx, t ->
-                    SegmentedButton(
-                        selected = checkType == t,
-                        onClick = { checkType = t },
-                        shape = SegmentedButtonDefaults.itemShape(idx, 2),
-                    ) { Text(t.labelFa) }
-                }
-            }
+            HolooSegmentedControl(
+                items = CheckType.entries.map { it.labelFa },
+                selectedIndex = CheckType.entries.indexOf(checkType),
+                onSelect = { checkType = CheckType.entries[it] },
+                selectedColors = listOf(HolooTheme.semantic.expense, HolooTheme.semantic.income),
+            )
             OutlinedTextField(value = payee, onValueChange = { payee = it }, label = { Text("نام طرف حساب / در وجه") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             Surface(
                 modifier = Modifier.fillMaxWidth().clickable { showKeypad = true },
@@ -507,16 +502,31 @@ private fun CheckActionSheet(
     onStatus: (CheckStatus) -> Unit,
     onDelete: () -> Unit,
 ) {
+    val accTitle = remember(state.accounts, check.accountId) {
+        state.accounts.firstOrNull { it.id == check.accountId }?.title ?: "-"
+    }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text("${check.checkType.labelFa} — ${check.payeeName}", style = MaterialTheme.typography.titleLarge)
             MoneyText(rials = check.amountRials, unit = state.prefs.currencyUnit, persianDigits = state.prefs.persianDigits, style = MaterialTheme.typography.headlineSmall)
+            Text(
+                text = buildString {
+                    append("سررسید: ${JalaliDate.fromEpochDay(check.dueEpochDay).formatLong(state.prefs.persianDigits)}")
+                    append(" • حساب: $accTitle")
+                    if (check.sayadId.isNotBlank()) append(" • صیاد ${check.sayadId}")
+                    else if (check.serialNumber.isNotBlank()) append(" • سریال ${check.serialNumber}")
+                },
+                style = MaterialTheme.typography.bodySmall.tabularPersian(state.prefs.persianDigits),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Text("تغییر وضعیت چک:", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             CheckStatus.entries.forEach { st ->
                 val selected = check.status == st
@@ -558,31 +568,40 @@ private fun AddLoanSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text("تعریف وام و جدول اقساط", style = MaterialTheme.typography.titleLarge)
             OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان وام (مثلاً وام مسکن)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                LoanType.entries.forEachIndexed { idx, t ->
-                    SegmentedButton(selected = loanType == t, onClick = { loanType = t }, shape = SegmentedButtonDefaults.itemShape(idx, 2)) {
-                        Text(t.labelFa)
-                    }
-                }
-            }
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                LoanRefundSchedule.entries.forEachIndexed { idx, r ->
-                    SegmentedButton(selected = refundType == r, onClick = { refundType = r }, shape = SegmentedButtonDefaults.itemShape(idx, 3)) {
-                        Text(r.labelFa)
-                    }
-                }
-            }
+            HolooSegmentedControl(
+                items = LoanType.entries.map { it.labelFa },
+                selectedIndex = LoanType.entries.indexOf(loanType),
+                onSelect = { loanType = LoanType.entries[it] },
+            )
+            HolooSegmentedControl(
+                items = LoanRefundSchedule.entries.map { it.labelFa },
+                selectedIndex = LoanRefundSchedule.entries.indexOf(refundType),
+                onSelect = { refundType = LoanRefundSchedule.entries[it] },
+            )
             Surface(modifier = Modifier.fillMaxWidth().clickable { keypadTarget = 1 }, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Row(Modifier.padding(14.dp), Arrangement.SpaceBetween) {
                     Text("اصل مبلغ وام")
                     MoneyText(principalRials, state.prefs.currencyUnit, persianDigits = state.prefs.persianDigits)
                 }
+            }
+            val parsedCount = countText.toIntOrNull()?.coerceAtLeast(1) ?: 1
+            if (principalRials > 0L && installmentRials == 0L) {
+                val suggested = principalRials / parsedCount
+                FilterChip(
+                    selected = false,
+                    onClick = { installmentRials = suggested },
+                    label = {
+                        Text("محاسبه خودکار قسط: ${MoneyFormatter.formatAmount(suggested, state.prefs.currencyUnit, state.prefs.persianDigits)}")
+                    },
+                )
             }
             Surface(modifier = Modifier.fillMaxWidth().clickable { keypadTarget = 2 }, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Row(Modifier.padding(14.dp), Arrangement.SpaceBetween) {
@@ -597,6 +616,13 @@ private fun AddLoanSheet(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )
+            if (installmentRials > 0L) {
+                Text(
+                    text = "مجموع بازپرداخت: ${MoneyFormatter.formatAmount(installmentRials * parsedCount, state.prefs.currencyUnit, state.prefs.persianDigits)}",
+                    style = MaterialTheme.typography.labelMedium.tabularPersian(state.prefs.persianDigits),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
             Surface(modifier = Modifier.fillMaxWidth().clickable { keypadTarget = 3 }, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Row(Modifier.padding(14.dp), Arrangement.SpaceBetween) {
                     Text("جریمه دیرکرد روزانه (اختیاری)")
@@ -667,6 +693,7 @@ private fun LoanDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
         ) {
@@ -692,7 +719,7 @@ private fun LoanDetailSheet(
                 }
                 Spacer(Modifier.height(8.dp))
             }
-            LazyColumn(modifier = Modifier.height(340.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(modifier = Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(installments, key = { it.id }) { inst ->
                     val overdue = !inst.isPaid && inst.dueEpochDay < todayEpoch
                     Surface(
@@ -747,20 +774,46 @@ private fun PayInstallmentSheet(
 ) {
     var payEpoch by remember { mutableLongStateOf(LocalDate.now().toEpochDay()) }
     var accountId by remember { mutableLongStateOf(state.accounts.firstOrNull()?.id ?: 0L) }
+    var showDatePicker by remember { mutableStateOf(false) }
     val overdueDays = LoanCalculator.calculateOverdueDays(installment.dueEpochDay, payEpoch)
     val computedFine = LoanCalculator.calculateFineRials(installment.dueEpochDay, payEpoch, loan.dailyFineRials)
-    var includeFine by remember { mutableStateOf(computedFine > 0L) }
+    var includeFine by remember(computedFine) { mutableStateOf(computedFine > 0L) }
+    val totalPayRials = installment.amountRials + if (includeFine) computedFine else 0L
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("پرداخت قسط ${JalaliDate.toPersianDigits(installment.installmentIndex.toString())}", style = MaterialTheme.typography.titleLarge)
-            MoneyText(installment.amountRials, state.prefs.currencyUnit, persianDigits = state.prefs.persianDigits, style = MaterialTheme.typography.headlineSmall)
+            MoneyText(totalPayRials, state.prefs.currencyUnit, persianDigits = state.prefs.persianDigits, style = MaterialTheme.typography.headlineSmall)
+            Surface(
+                modifier = Modifier.fillMaxWidth().clickable { showDatePicker = true },
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.CalendarMonth, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("تاریخ پرداخت")
+                    }
+                    Text(
+                        JalaliDate.fromEpochDay(payEpoch).formatLong(state.prefs.persianDigits),
+                        style = MaterialTheme.typography.labelLarge.tabularPersian(state.prefs.persianDigits),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
             if (overdueDays > 0L) {
                 Surface(shape = RoundedCornerShape(14.dp), color = HolooTheme.semantic.expenseContainer) {
                     Row(
@@ -791,8 +844,15 @@ private fun PayInstallmentSheet(
             }
             Button(
                 onClick = { if (accountId != 0L) onConfirm(accountId, payEpoch, includeFine, computedFine) },
+                enabled = accountId != 0L,
                 modifier = Modifier.fillMaxWidth().height(50.dp),
-            ) { Text("تأیید و ثبت پرداخت") }
+            ) { Text("تأیید و ثبت پرداخت (${MoneyFormatter.formatAmount(totalPayRials, state.prefs.currencyUnit, state.prefs.persianDigits)})") }
+        }
+    }
+    if (showDatePicker) {
+        JalaliDatePickerDialog(payEpoch, state.prefs.persianDigits, "تاریخ پرداخت قسط", { showDatePicker = false }) {
+            payEpoch = it
+            showDatePicker = false
         }
     }
 }

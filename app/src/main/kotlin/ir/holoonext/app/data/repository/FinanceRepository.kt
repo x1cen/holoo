@@ -128,6 +128,37 @@ class FinanceRepository(val db: HolooDatabase) {
         }
     }
 
+    suspend fun updateTransferPair(
+        primaryId: Long,
+        amountRials: Long,
+        dateEpochDay: Long,
+        description: String,
+    ) = db.withTransaction {
+        require(amountRials > 0L) { "مبلغ انتقال باید بزرگ‌تر از صفر باشد" }
+        val primary = db.transactionDao().getById(primaryId) ?: return@withTransaction
+        val safeDesc = description.trim().ifBlank { "انتقال وجه" }
+        db.transactionDao().update(
+            primary.copy(
+                amountRials = amountRials,
+                dateEpochDay = dateEpochDay,
+                description = safeDesc,
+            )
+        )
+        primary.relatedTransactionId?.let { peerId ->
+            db.transactionDao().getById(peerId)?.let { peer ->
+                if (peer.sourceType == TransactionSourceType.TRANSFER) {
+                    db.transactionDao().update(
+                        peer.copy(
+                            amountRials = amountRials,
+                            dateEpochDay = dateEpochDay,
+                            description = safeDesc,
+                        )
+                    )
+                }
+            }
+        }
+    }
+
     suspend fun deleteTransactionWithSnapshot(txId: Long): DeletedTransactionSnapshot? = db.withTransaction {
         val tx = db.transactionDao().getById(txId) ?: return@withTransaction null
         // Protect check-linked and installment-linked entries unless caller edits check/loan
@@ -367,6 +398,31 @@ class FinanceRepository(val db: HolooDatabase) {
         if (rememberAccountMap && !sms.accountTail.isNullOrBlank()) {
             db.smsQueueDao().upsertAccountMap(SmsAccountMapEntity(sms.accountTail, accountId))
         }
+    }
+
+    suspend fun approveAllPendingSms(defaultAccountId: Long): Int = db.withTransaction {
+        val accountMap = db.smsQueueDao().getAccountMaps().associate { it.accountTail to it.accountId }
+        val pending = db.smsQueueDao().getAll().filter { it.state == SmsQueueState.PENDING }
+        var count = 0
+        for (sms in pending) {
+            val accId = sms.accountTail?.let { accountMap[it] } ?: defaultAccountId
+            val txType = if (sms.direction == SmsDirection.INCOME) TransactionType.INCOME else TransactionType.EXPENSE
+            val txId = db.transactionDao().insert(
+                TransactionEntity(
+                    type = txType,
+                    sourceType = TransactionSourceType.SMS,
+                    accountId = accId,
+                    categoryId = sms.suggestedCategoryId,
+                    amountRials = sms.amountRials,
+                    dateEpochDay = sms.transactionEpochDay,
+                    description = "${sms.bankName} — ${sms.caption}",
+                    smsQueueId = sms.id,
+                )
+            )
+            db.smsQueueDao().update(sms.copy(state = SmsQueueState.APPROVED, linkedTransactionId = txId))
+            count++
+        }
+        count
     }
 
     suspend fun setSmsState(smsId: Long, state: SmsQueueState) = db.withTransaction {

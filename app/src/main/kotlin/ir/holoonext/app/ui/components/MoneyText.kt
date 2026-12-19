@@ -46,8 +46,18 @@ fun MoneyText(
         modifier = modifier,
         label = "money_mask_fade",
     ) { rendered ->
+        val displayRendered = if (!masked && (rendered.startsWith("+") || rendered.startsWith("−"))) {
+            val spaceIdx = rendered.indexOf(' ')
+            if (spaceIdx > 0) {
+                "\u2066${rendered.substring(0, spaceIdx)}\u2069${rendered.substring(spaceIdx)}"
+            } else {
+                "\u2066$rendered\u2069"
+            }
+        } else {
+            rendered
+        }
         Text(
-            text = rendered,
+            text = displayRendered,
             style = style.tabularPersian(persianDigits),
             color = color,
             maxLines = maxLines,

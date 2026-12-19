@@ -70,11 +70,18 @@ fun CashflowBarChart(
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LegendDot(color = incomeColor, label = "درآمد")
-            LegendDot(color = expenseColor, label = "هزینه")
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                LegendDot(color = incomeColor, label = "درآمد")
+                LegendDot(color = expenseColor, label = "هزینه")
+            }
+            Text(
+                text = "سقف نمودار: ${MoneyFormatter.formatCompact(maxVal, unit, persianDigits)}",
+                style = MaterialTheme.typography.labelSmall.tabularPersian(persianDigits),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Spacer(Modifier.height(12.dp))
         Canvas(
@@ -164,22 +171,27 @@ fun CategoryDonutChart(
                     val sweep = (item.shareFraction * 360f).coerceAtLeast(1.5f)
                     val color = parseHexColor(item.colorHex)
                     val strokeW = if (idx == selectedIdx) strokeBase + 6.dp.toPx() else strokeBase
+                    val sweepAngle = if (items.size == 1) 360f else (sweep - 2f).coerceAtLeast(1f)
                     drawArc(
                         color = color,
                         startAngle = startAngle,
-                        sweepAngle = (sweep - 2f).coerceAtLeast(1f),
+                        sweepAngle = sweepAngle,
                         useCenter = false,
                         style = Stroke(width = strokeW, cap = StrokeCap.Butt),
                     )
                     startAngle += sweep
                 }
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(horizontal = 24.dp),
+            ) {
                 Text(
                     text = active.title,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = MoneyFormatter.formatCompact(active.amountRials, unit, persianDigits),

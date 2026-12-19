@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
@@ -39,9 +42,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,10 +63,12 @@ import androidx.core.content.ContextCompat
 import ir.holoonext.app.core.jalali.JalaliDate
 import ir.holoonext.app.core.sms.SmsDirection
 import ir.holoonext.app.data.local.entity.AutoRuleEntity
+import ir.holoonext.app.data.local.entity.CategoryType
 import ir.holoonext.app.data.local.entity.SmsQueueEntity
 import ir.holoonext.app.data.local.entity.SmsQueueState
 import ir.holoonext.app.ui.HolooUiState
 import ir.holoonext.app.ui.components.EmptyStateCard
+import ir.holoonext.app.ui.components.HolooSegmentedControl
 import ir.holoonext.app.ui.components.MoneyText
 import ir.holoonext.app.ui.theme.HolooTheme
 import ir.holoonext.app.ui.theme.tabularPersian
@@ -79,9 +81,11 @@ fun SmsTriageScreen(
     onScanInbox: () -> Unit,
     onParseSandbox: (sender: String, body: String) -> Unit,
     onApproveSms: (smsId: Long, accountId: Long, categoryId: Long?, description: String) -> Unit,
+    onApproveAll: () -> Unit,
     onSetSmsState: (smsId: Long, state: SmsQueueState) -> Unit,
     onSaveAutoRule: (AutoRuleEntity) -> Unit,
     onDeleteAutoRule: (AutoRuleEntity) -> Unit,
+    onMessage: (String) -> Unit,
 ) {
     val context = LocalContext.current
     var tabIdx by remember { mutableIntStateOf(0) } // 0=PENDING, 1=APPROVED, 2=IGNORED
@@ -92,8 +96,14 @@ fun SmsTriageScreen(
     val smsPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) onScanInbox()
+        if (granted) {
+            onScanInbox()
+        } else {
+            onMessage("دسترسی پیامک داده نشد — می‌توانید از «چسباندن متن» استفاده کنید")
+        }
     }
+
+    val pendingCount = remember(state.smsQueue) { state.smsQueue.count { it.state == SmsQueueState.PENDING } }
 
     val activeState = when (tabIdx) {
         1 -> SmsQueueState.APPROVED
@@ -160,19 +170,29 @@ fun SmsTriageScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-        ) {
-            listOf("در انتظار", "ثبت‌شده", "نادیده").forEachIndexed { idx, label ->
-                SegmentedButton(
-                    selected = tabIdx == idx,
-                    onClick = { tabIdx = idx },
-                    shape = SegmentedButtonDefaults.itemShape(idx, 3),
-                ) {
-                    Text(label)
-                }
+        HolooSegmentedControl(
+            items = listOf(
+                if (pendingCount > 0) "در انتظار (${JalaliDate.toPersianDigits(pendingCount.toString())})" else "در انتظار",
+                "ثبت‌شده",
+                "نادیده",
+            ),
+            selectedIndex = tabIdx,
+            onSelect = { tabIdx = it },
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+
+        if (activeState == SmsQueueState.PENDING && items.size > 1 && state.accounts.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            FilledTonalButton(
+                onClick = onApproveAll,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("تأیید و ثبت همه (${JalaliDate.toPersianDigits(items.size.toString())} مورد)")
             }
         }
 
@@ -291,6 +311,9 @@ fun SmsTriageScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .imePadding()
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -330,9 +353,14 @@ fun SmsTriageScreen(
     }
 
     approvingSms?.let { sms ->
-        var accId by remember { mutableLongStateOf(state.accounts.firstOrNull()?.id ?: 0L) }
-        var catId by remember { mutableStateOf(sms.suggestedCategoryId) }
-        var desc by remember { mutableStateOf("${sms.bankName} — ${sms.caption}") }
+        val defaultAccId = sms.accountTail?.let { accMap[it] } ?: state.accounts.firstOrNull()?.id ?: 0L
+        var accId by remember(sms.id) { mutableLongStateOf(defaultAccId) }
+        var catId by remember(sms.id) { mutableStateOf(sms.suggestedCategoryId) }
+        var desc by remember(sms.id) { mutableStateOf("${sms.bankName} — ${sms.caption}") }
+        val filteredCats = remember(state.categories, sms.direction) {
+            val target = if (sms.direction == SmsDirection.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
+            state.categories.filter { it.type == target }
+        }
         ModalBottomSheet(
             onDismissRequest = { approvingSms = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -340,6 +368,9 @@ fun SmsTriageScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .imePadding()
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -359,7 +390,7 @@ fun SmsTriageScreen(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    state.categories.forEach { cat ->
+                    filteredCats.forEach { cat ->
                         FilterChip(
                             selected = catId == cat.id,
                             onClick = { catId = if (catId == cat.id) null else cat.id },
@@ -391,6 +422,9 @@ fun SmsTriageScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .imePadding()
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -417,11 +451,11 @@ fun SmsTriageScreen(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    state.categories.take(15).forEach { cat ->
+                    state.categories.forEach { cat ->
                         FilterChip(selected = selectedCat == cat.id, onClick = { selectedCat = cat.id }, label = { Text(cat.title) })
                     }
                 }
-                state.autoRules.take(10).forEach { rule ->
+                state.autoRules.forEach { rule ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,

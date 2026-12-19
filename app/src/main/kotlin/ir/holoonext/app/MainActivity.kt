@@ -3,6 +3,7 @@ package ir.holoonext.app
 import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.biometric.BiometricManager
@@ -33,13 +34,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.fragment.app.FragmentActivity
@@ -49,6 +53,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ir.holoonext.app.data.local.entity.TransactionEntity
+import ir.holoonext.app.data.local.entity.TransactionSourceType
 import ir.holoonext.app.ui.MainViewModel
 import ir.holoonext.app.ui.UiEvent
 import ir.holoonext.app.ui.components.PinLockOverlay
@@ -189,9 +194,27 @@ private fun HolooAppScaffold(
 ) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
-    var currentRoute by remember { mutableStateOf(AppRoute.HOME) }
+    var currentRoute by rememberSaveable { mutableStateOf(AppRoute.HOME) }
     var showQuickAdd by remember { mutableStateOf(false) }
+    var quickAddInitialMode by remember { mutableIntStateOf(0) }
     var editingTx by remember { mutableStateOf<TransactionEntity?>(null) }
+
+    BackHandler(enabled = currentRoute != AppRoute.HOME) {
+        currentRoute = when (currentRoute) {
+            AppRoute.PLANNING, AppRoute.PEOPLE, AppRoute.ACCOUNTS_CATS, AppRoute.SETTINGS -> AppRoute.MORE
+            else -> AppRoute.HOME
+        }
+    }
+
+    fun openEditTransaction(tx: TransactionEntity) {
+        if (tx.sourceType == TransactionSourceType.CHECK || tx.sourceType == TransactionSourceType.LOAN_INSTALLMENT) {
+            vm.emitMessage("این تراکنش از بخش چک و وام قابل مدیریت است")
+            currentRoute = AppRoute.CHECKS_LOANS
+            return
+        }
+        editingTx = tx
+        showQuickAdd = true
+    }
 
     LaunchedEffect(Unit) {
         vm.events.collect { event ->
@@ -218,7 +241,11 @@ private fun HolooAppScaffold(
                         putExtra(Intent.EXTRA_STREAM, uri)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    context.startActivity(Intent.createChooser(shareIntent, event.title))
+                    runCatching {
+                        context.startActivity(Intent.createChooser(shareIntent, event.title))
+                    }.onFailure {
+                        snackbarHostState.showSnackbar("برنامه‌ای برای اشتراک‌گذاری فایل پیدا نشد")
+                    }
                 }
             }
         }
@@ -238,7 +265,14 @@ private fun HolooAppScaffold(
                             selected = currentRoute == tab,
                             onClick = { currentRoute = tab },
                             icon = { Icon(tab.icon!!, contentDescription = tab.label) },
-                            label = { Text(tab.label, maxLines = 1) },
+                            label = {
+                                Text(
+                                    tab.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
                         )
                     }
                 }
@@ -249,6 +283,7 @@ private fun HolooAppScaffold(
                 FloatingActionButton(
                     onClick = {
                         editingTx = null
+                        quickAddInitialMode = 0
                         showQuickAdd = true
                     },
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -268,21 +303,30 @@ private fun HolooAppScaffold(
                 AppRoute.HOME -> DashboardScreen(
                     state = state,
                     onShiftMonth = vm::shiftMonth,
+                    onResetMonth = vm::resetToCurrentMonth,
                     onToggleMask = vm::toggleHideBalances,
                     onOpenSmsTriage = { currentRoute = AppRoute.SMS_TRIAGE },
                     onOpenChecksLoans = { currentRoute = AppRoute.CHECKS_LOANS },
                     onOpenLedger = { currentRoute = AppRoute.LEDGER },
                     onOpenAccounts = { currentRoute = AppRoute.ACCOUNTS_CATS },
                     onOpenPlanning = { currentRoute = AppRoute.PLANNING },
-                    onQuickAdd = { editingTx = null; showQuickAdd = true },
+                    onQuickAddMode = { mode ->
+                        editingTx = null
+                        quickAddInitialMode = mode
+                        showQuickAdd = true
+                    },
+                    onEditTransaction = ::openEditTransaction,
                     onCopied = vm::emitMessage,
                 )
                 AppRoute.LEDGER -> LedgerScreen(
                     state = state,
                     onOpenSmsTriage = { currentRoute = AppRoute.SMS_TRIAGE },
-                    onEditTransaction = { editingTx = it; showQuickAdd = true },
-                    onDeleteTransaction = vm::deleteTransaction,
-                    onQuickAdd = { editingTx = null; showQuickAdd = true },
+                    onEditTransaction = ::openEditTransaction,
+                    onQuickAdd = {
+                        editingTx = null
+                        quickAddInitialMode = 0
+                        showQuickAdd = true
+                    },
                 )
                 AppRoute.CHECKS_LOANS -> ChecksLoansScreen(
                     state = state,
@@ -297,6 +341,8 @@ private fun HolooAppScaffold(
                 )
                 AppRoute.REPORTS -> ReportsScreen(
                     state = state,
+                    onShiftMonth = vm::shiftMonth,
+                    onResetMonth = vm::resetToCurrentMonth,
                     onExport = { fmt, range -> vm.exportTransactionsReport(context, fmt, range) },
                 )
                 AppRoute.MORE -> MoreHubScreen(
@@ -313,9 +359,11 @@ private fun HolooAppScaffold(
                     onScanInbox = { vm.scanSmsInbox(context) },
                     onParseSandbox = vm::parseSandboxSms,
                     onApproveSms = vm::approveSms,
+                    onApproveAll = vm::approveAllPendingSms,
                     onSetSmsState = vm::setSmsState,
                     onSaveAutoRule = vm::saveAutoRule,
                     onDeleteAutoRule = vm::deleteAutoRule,
+                    onMessage = vm::emitMessage,
                 )
                 AppRoute.PLANNING -> PlanningScreen(
                     state = state,
@@ -323,21 +371,26 @@ private fun HolooAppScaffold(
                     onSaveBudget = vm::saveBudget,
                     onDeleteBudget = vm::deleteBudget,
                     onSaveGoal = vm::saveGoal,
+                    onDeleteGoal = vm::deleteGoal,
                     onContributeGoal = vm::contributeGoal,
                     onSaveRecurring = vm::saveRecurring,
+                    onDeleteRecurring = vm::deleteRecurring,
                     onPostRecurring = vm::postRecurring,
                 )
                 AppRoute.PEOPLE -> PeopleDebtsScreen(
                     state = state,
                     onBack = { currentRoute = AppRoute.MORE },
                     onSavePerson = vm::savePerson,
+                    onDeletePerson = vm::deletePerson,
                     onSettle = vm::settlePerson,
                 )
                 AppRoute.ACCOUNTS_CATS -> AccountsCategoriesScreen(
                     state = state,
                     onBack = { currentRoute = AppRoute.MORE },
                     onSaveAccount = vm::saveAccount,
+                    onDeleteAccount = vm::deleteAccount,
                     onSaveCategory = vm::saveCategory,
+                    onDeleteCategory = vm::deleteCategory,
                 )
                 AppRoute.SETTINGS -> SettingsVaultScreen(
                     state = state,
@@ -362,9 +415,12 @@ private fun HolooAppScaffold(
         QuickAddTransactionSheet(
             state = state,
             editing = editingTx,
+            initialMode = quickAddInitialMode,
             onDismiss = { showQuickAdd = false; editingTx = null },
             onSaveTransaction = vm::saveTransaction,
             onSaveTransfer = vm::saveTransfer,
+            onUpdateTransferPair = vm::updateTransferPair,
+            onDeleteTransaction = vm::deleteTransaction,
         )
     }
 }

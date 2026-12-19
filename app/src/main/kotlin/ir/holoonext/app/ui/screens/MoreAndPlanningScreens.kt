@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,9 +22,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Category
@@ -45,9 +49,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -62,7 +63,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import ir.holoonext.app.BuildConfig
 import ir.holoonext.app.core.jalali.JalaliDate
 import ir.holoonext.app.core.money.CurrencyUnit
 import ir.holoonext.app.data.local.ThemeMode
@@ -72,11 +76,14 @@ import ir.holoonext.app.data.local.entity.BudgetEntity
 import ir.holoonext.app.data.local.entity.CategoryEntity
 import ir.holoonext.app.data.local.entity.CategoryType
 import ir.holoonext.app.data.local.entity.PersonEntity
+import ir.holoonext.app.data.local.entity.RecurringFrequency
 import ir.holoonext.app.data.local.entity.RecurringRuleEntity
 import ir.holoonext.app.data.local.entity.SavingsGoalEntity
+import ir.holoonext.app.data.local.entity.TransactionType
 import ir.holoonext.app.ui.HolooUiState
 import ir.holoonext.app.ui.components.AmountKeypadSheet
 import ir.holoonext.app.ui.components.EmptyStateCard
+import ir.holoonext.app.ui.components.HolooSegmentedControl
 import ir.holoonext.app.ui.components.MoneyText
 import ir.holoonext.app.ui.theme.HolooTheme
 import ir.holoonext.app.ui.theme.tabularPersian
@@ -136,7 +143,7 @@ private fun HubItem(icon: ImageVector, title: String, subtitle: String, onClick:
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -149,8 +156,10 @@ fun PlanningScreen(
     onSaveBudget: (BudgetEntity) -> Unit,
     onDeleteBudget: (BudgetEntity) -> Unit,
     onSaveGoal: (SavingsGoalEntity) -> Unit,
+    onDeleteGoal: (SavingsGoalEntity) -> Unit,
     onContributeGoal: (goalId: Long, amountRials: Long, sourceAccountId: Long?) -> Unit,
     onSaveRecurring: (RecurringRuleEntity) -> Unit,
+    onDeleteRecurring: (RecurringRuleEntity) -> Unit,
     onPostRecurring: (RecurringRuleEntity) -> Unit,
 ) {
     var showAddBudget by remember { mutableStateOf(false) }
@@ -215,8 +224,11 @@ fun PlanningScreen(
                     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                         Column(Modifier.padding(14.dp)) {
                             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                                Text(goal.title, style = MaterialTheme.typography.titleSmall)
-                                FilledTonalButton(onClick = { contributingGoal = goal }) { Text("واریز") }
+                                Text(goal.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    FilledTonalButton(onClick = { contributingGoal = goal }) { Text("واریز") }
+                                    IconButton(onClick = { onDeleteGoal(goal) }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف هدف") }
+                                }
                             }
                             Spacer(Modifier.height(6.dp))
                             LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)))
@@ -234,11 +246,18 @@ fun PlanningScreen(
             items(state.recurringRules, key = { "r_${it.id}" }) { rule ->
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                        Column {
+                        Column(Modifier.weight(1f)) {
                             Text(rule.title, style = MaterialTheme.typography.titleSmall)
-                            Text("سررسید بعدی: ${JalaliDate.fromEpochDay(rule.nextDueEpochDay).formatShort(state.prefs.persianDigits)}", style = MaterialTheme.typography.labelSmall)
+                            Text(
+                                "${rule.type.labelFa} • ${rule.frequency.labelFa} • سررسید: ${JalaliDate.fromEpochDay(rule.nextDueEpochDay).formatShort(state.prefs.persianDigits)}",
+                                style = MaterialTheme.typography.labelSmall.tabularPersian(state.prefs.persianDigits),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
-                        FilledTonalButton(onClick = { onPostRecurring(rule) }) { Text("ثبت الان") }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            FilledTonalButton(onClick = { onPostRecurring(rule) }) { Text("ثبت الان") }
+                            IconButton(onClick = { onDeleteRecurring(rule) }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف") }
+                        }
                     }
                 }
             }
@@ -250,10 +269,13 @@ fun PlanningScreen(
         var limitRials by remember { mutableLongStateOf(0L) }
         var showKp by remember { mutableStateOf(false) }
         ModalBottomSheet(onDismissRequest = { showAddBudget = false }) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text("بودجه ماهانه جدید", style = MaterialTheme.typography.titleLarge)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.categories.filter { it.type == CategoryType.EXPENSE }.take(15).forEach { c ->
+                    state.categories.filter { it.type == CategoryType.EXPENSE }.forEach { c ->
                         FilterChip(selected = catId == c.id, onClick = { catId = c.id }, label = { Text(c.title) })
                     }
                 }
@@ -282,7 +304,10 @@ fun PlanningScreen(
         var target by remember { mutableLongStateOf(0L) }
         var showKp by remember { mutableStateOf(false) }
         ModalBottomSheet(onDismissRequest = { showAddGoal = false }) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text("هدف پس‌انداز جدید", style = MaterialTheme.typography.titleLarge)
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان هدف") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 Surface(Modifier.fillMaxWidth().clickable { showKp = true }, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -309,23 +334,55 @@ fun PlanningScreen(
     if (showAddRecurring) {
         var title by remember { mutableStateOf("") }
         var amount by remember { mutableLongStateOf(0L) }
+        var txType by remember { mutableStateOf(TransactionType.EXPENSE) }
+        var freq by remember { mutableStateOf(RecurringFrequency.MONTHLY) }
+        var accId by remember { mutableLongStateOf(state.accounts.firstOrNull()?.id ?: 0L) }
         var showKp by remember { mutableStateOf(false) }
         ModalBottomSheet(onDismissRequest = { showAddRecurring = false }) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("تراکنش دوره‌ای جدید (ماهانه)", style = MaterialTheme.typography.titleLarge)
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("تراکنش دوره‌ای جدید", style = MaterialTheme.typography.titleLarge)
+                HolooSegmentedControl(
+                    items = listOf("هزینه", "درآمد"),
+                    selectedIndex = if (txType == TransactionType.INCOME) 1 else 0,
+                    onSelect = { txType = if (it == 1) TransactionType.INCOME else TransactionType.EXPENSE },
+                    selectedColors = listOf(HolooTheme.semantic.expense, HolooTheme.semantic.income),
+                )
+                HolooSegmentedControl(
+                    items = RecurringFrequency.entries.map { it.labelFa },
+                    selectedIndex = RecurringFrequency.entries.indexOf(freq),
+                    onSelect = { freq = RecurringFrequency.entries[it] },
+                )
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان (مثلاً اجاره یا اینترنت)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.accounts.forEach { acc ->
+                        FilterChip(selected = accId == acc.id, onClick = { accId = acc.id }, label = { Text(acc.title) })
+                    }
+                }
                 Surface(Modifier.fillMaxWidth().clickable { showKp = true }, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Row(Modifier.padding(14.dp), Arrangement.SpaceBetween) { Text("مبلغ"); MoneyText(amount, state.prefs.currencyUnit, persianDigits = state.prefs.persianDigits) }
                 }
                 Button(
                     onClick = {
-                        val accId = state.accounts.firstOrNull()?.id ?: return@Button
-                        if (title.isNotBlank() && amount > 0L) {
+                        if (accId != 0L && title.isNotBlank() && amount > 0L) {
                             val today = JalaliDate.today()
-                            onSaveRecurring(RecurringRuleEntity(title = title.trim(), amountRials = amount, accountId = accId, jalaliDayOfMonth = today.day, nextDueEpochDay = LocalDate.now().toEpochDay()))
+                            onSaveRecurring(
+                                RecurringRuleEntity(
+                                    title = title.trim(),
+                                    type = txType,
+                                    amountRials = amount,
+                                    accountId = accId,
+                                    frequency = freq,
+                                    jalaliDayOfMonth = today.day,
+                                    nextDueEpochDay = LocalDate.now().toEpochDay(),
+                                )
+                            )
                             showAddRecurring = false
                         }
                     },
+                    enabled = accId != 0L && title.isNotBlank() && amount > 0L,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("ذخیره") }
             }
@@ -340,6 +397,7 @@ fun PeopleDebtsScreen(
     state: HolooUiState,
     onBack: () -> Unit,
     onSavePerson: (PersonEntity) -> Unit,
+    onDeletePerson: (PersonEntity) -> Unit,
     onSettle: (PersonEntity, Long, Long) -> Unit,
 ) {
     var showAdd by remember { mutableStateOf(false) }
@@ -365,10 +423,14 @@ fun PeopleDebtsScreen(
                                 Text(pb.person.name, style = MaterialTheme.typography.titleMedium)
                                 Text(statusLabel, style = MaterialTheme.typography.labelSmall, color = statusColor)
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 MoneyText(kotlin.math.abs(pb.netRials), state.prefs.currencyUnit, persianDigits = state.prefs.persianDigits, color = statusColor, style = MaterialTheme.typography.titleSmall)
                                 if (pb.netRials != 0L && state.accounts.isNotEmpty()) {
                                     FilledTonalButton(onClick = { onSettle(pb.person, pb.netRials, state.accounts.first().id) }) { Text("تسویه") }
+                                } else if (pb.netRials == 0L) {
+                                    IconButton(onClick = { onDeletePerson(pb.person) }) {
+                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف شخص")
+                                    }
                                 }
                             }
                         }
@@ -381,7 +443,10 @@ fun PeopleDebtsScreen(
         var name by remember { mutableStateOf("") }
         var phone by remember { mutableStateOf("") }
         ModalBottomSheet(onDismissRequest = { showAdd = false }) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text("افزودن شخص جدید", style = MaterialTheme.typography.titleLarge)
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("نام و نام خانوادگی") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("شماره تماس (اختیاری)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -397,9 +462,12 @@ fun AccountsCategoriesScreen(
     state: HolooUiState,
     onBack: () -> Unit,
     onSaveAccount: (AccountEntity) -> Unit,
+    onDeleteAccount: (AccountEntity) -> Unit,
     onSaveCategory: (CategoryEntity) -> Unit,
+    onDeleteCategory: (CategoryEntity) -> Unit,
 ) {
     var showAddAcc by remember { mutableStateOf(false) }
+    var editingAcc by remember { mutableStateOf<AccountEntity?>(null) }
     var showAddCat by remember { mutableStateOf(false) }
     val bankById = remember(state.banks) { state.banks.associateBy { it.id } }
     val rootCategories = remember(state.categories) { state.categories.filter { it.parentId == null } }
@@ -408,9 +476,13 @@ fun AccountsCategoriesScreen(
     Column(Modifier.fillMaxSize()) {
         TopSubBar("حساب‌ها و دسته‌بندی‌ها", onBack)
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { SectionHeader("حساب‌های بانکی و کیف پول‌ها", "حساب جدید", { showAddAcc = true }) }
+            item { SectionHeader("حساب‌های بانکی و کیف پول‌ها", "حساب جدید", { editingAcc = null; showAddAcc = true }) }
             items(state.accountBalances, key = { "ac_${it.account.id}" }) { ab ->
-                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().clickable { editingAcc = ab.account; showAddAcc = true },
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                         Column {
                             Text(ab.account.title, style = MaterialTheme.typography.titleSmall)
@@ -424,10 +496,17 @@ fun AccountsCategoriesScreen(
             items(rootCategories, key = { "ct_${it.id}" }) { cat ->
                 val children = childrenByParent[cat.id].orEmpty()
                 Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                        Text("${cat.title} (${cat.type.labelFa})", style = MaterialTheme.typography.titleSmall)
-                        if (children.isNotEmpty()) {
-                            Text(children.joinToString(" • ") { it.title }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${cat.title} (${cat.type.labelFa})", style = MaterialTheme.typography.titleSmall)
+                            if (children.isNotEmpty()) {
+                                Text(children.joinToString(" • ") { it.title }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        if (children.isEmpty()) {
+                            IconButton(onClick = { onDeleteCategory(cat) }) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف دسته‌بندی")
+                            }
                         }
                     }
                 }
@@ -436,14 +515,25 @@ fun AccountsCategoriesScreen(
     }
 
     if (showAddAcc) {
-        var title by remember { mutableStateOf("") }
-        var card by remember { mutableStateOf("") }
-        var bankId by remember { mutableStateOf(state.banks.firstOrNull()?.id) }
-        var opening by remember { mutableLongStateOf(0L) }
+        val current = editingAcc
+        var title by remember(current?.id) { mutableStateOf(current?.title ?: "") }
+        var card by remember(current?.id) { mutableStateOf(current?.cardNumber ?: "") }
+        var bankId by remember(current?.id) { mutableStateOf(current?.bankId ?: state.banks.firstOrNull()?.id) }
+        var opening by remember(current?.id) { mutableLongStateOf(current?.openingBalanceRials ?: 0L) }
         var showKp by remember { mutableStateOf(false) }
-        ModalBottomSheet(onDismissRequest = { showAddAcc = false }) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("افزودن حساب / کارت جدید", style = MaterialTheme.typography.titleLarge)
+        ModalBottomSheet(onDismissRequest = { showAddAcc = false; editingAcc = null }) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    Text(if (current != null) "ویرایش حساب" else "افزودن حساب / کارت جدید", style = MaterialTheme.typography.titleLarge)
+                    if (current != null && state.accounts.size > 1) {
+                        IconButton(onClick = { onDeleteAccount(current); showAddAcc = false; editingAcc = null }) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف حساب", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان حساب (مثلاً بلوبانک اصلی)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 Text("انتخاب بانک", style = MaterialTheme.typography.labelLarge)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -458,12 +548,21 @@ fun AccountsCategoriesScreen(
                 Button(
                     onClick = {
                         if (title.isNotBlank()) {
-                            onSaveAccount(AccountEntity(title = title.trim(), bankId = bankId, accountType = AccountType.BANK, cardNumber = card, openingBalanceRials = opening))
+                            onSaveAccount(
+                                (current ?: AccountEntity(title = title.trim(), accountType = AccountType.BANK)).copy(
+                                    title = title.trim(),
+                                    bankId = bankId,
+                                    cardNumber = card,
+                                    openingBalanceRials = opening,
+                                )
+                            )
                             showAddAcc = false
+                            editingAcc = null
                         }
                     },
+                    enabled = title.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("ذخیره حساب") }
+                ) { Text(if (current != null) "به‌روزرسانی حساب" else "ذخیره حساب") }
             }
         }
         if (showKp) AmountKeypadSheet(opening, state.prefs.currencyUnit, state.prefs.persianDigits, "موجودی اولیه", { showKp = false }) { opening = it; showKp = false }
@@ -473,18 +572,23 @@ fun AccountsCategoriesScreen(
         var title by remember { mutableStateOf("") }
         var catType by remember { mutableStateOf(CategoryType.EXPENSE) }
         ModalBottomSheet(onDismissRequest = { showAddCat = false }) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text("دسته‌بندی جدید", style = MaterialTheme.typography.titleLarge)
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    listOf(CategoryType.EXPENSE, CategoryType.INCOME).forEachIndexed { idx, t ->
-                        SegmentedButton(selected = catType == t, onClick = { catType = t }, shape = SegmentedButtonDefaults.itemShape(idx, 2)) { Text(t.labelFa) }
-                    }
-                }
+                HolooSegmentedControl(
+                    items = listOf("هزینه", "درآمد"),
+                    selectedIndex = if (catType == CategoryType.INCOME) 1 else 0,
+                    onSelect = { catType = if (it == 1) CategoryType.INCOME else CategoryType.EXPENSE },
+                    selectedColors = listOf(HolooTheme.semantic.expense, HolooTheme.semantic.income),
+                )
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان دسته‌بندی") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 Button(
                     onClick = {
                         if (title.isNotBlank()) { onSaveCategory(CategoryEntity(title = title.trim(), type = catType)); showAddCat = false }
                     },
+                    enabled = title.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("ذخیره") }
             }
@@ -527,22 +631,18 @@ fun SettingsVaultScreen(
             item {
                 SettingGroup("نمایش و واحد پول") {
                     Text("واحد پول (بدون تغییر مقادیر دیتابیس)", style = MaterialTheme.typography.labelLarge)
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        CurrencyUnit.entries.forEachIndexed { idx, u ->
-                            SegmentedButton(selected = state.prefs.currencyUnit == u, onClick = { onSetCurrency(u) }, shape = SegmentedButtonDefaults.itemShape(idx, 2)) {
-                                Text(u.labelFa)
-                            }
-                        }
-                    }
+                    HolooSegmentedControl(
+                        items = CurrencyUnit.entries.map { it.labelFa },
+                        selectedIndex = CurrencyUnit.entries.indexOf(state.prefs.currencyUnit),
+                        onSelect = { onSetCurrency(CurrencyUnit.entries[it]) },
+                    )
                     Spacer(Modifier.height(10.dp))
                     Text("پوسته نمایش", style = MaterialTheme.typography.labelLarge)
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        ThemeMode.entries.forEachIndexed { idx, m ->
-                            SegmentedButton(selected = state.prefs.themeMode == m, onClick = { onSetTheme(m) }, shape = SegmentedButtonDefaults.itemShape(idx, 3)) {
-                                Text(m.labelFa, maxLines = 1)
-                            }
-                        }
-                    }
+                    HolooSegmentedControl(
+                        items = listOf("سیستم", "روشن", "تاریک"),
+                        selectedIndex = ThemeMode.entries.indexOf(state.prefs.themeMode),
+                        onSelect = { onSetTheme(ThemeMode.entries[it]) },
+                    )
                     ToggleRow("ارقام فارسی", "نمایش هم‌عرض اعداد فارسی (tnum, ss01)", state.prefs.persianDigits, onSetPersianDigits)
                     ToggleRow("رنگ‌های پویا (Material You)", "هماهنگی رنگ با پس‌زمینه سیستم در اندروید ۱۲+", state.prefs.dynamicColors, onSetDynamicColors)
                 }
@@ -587,8 +687,8 @@ fun SettingsVaultScreen(
 
             item {
                 Text(
-                    "هلو پلاس نسخه ۱.۰.۰ — آفلاین، متن‌باز و بدون مجوز اینترنت",
-                    style = MaterialTheme.typography.labelSmall,
+                    "هلو پلاس نسخه ${BuildConfig.VERSION_NAME} — آفلاین، متن‌باز و بدون مجوز اینترنت",
+                    style = MaterialTheme.typography.labelSmall.tabularPersian(state.prefs.persianDigits),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 6.dp),
                 )
@@ -598,20 +698,43 @@ fun SettingsVaultScreen(
 
     if (showPinDialog) {
         var pin by remember { mutableStateOf("") }
+        var confirmPin by remember { mutableStateOf("") }
+        var mismatch by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showPinDialog = false },
             title = { Text("تنظیم رمز عبور ۴ رقمی") },
             text = {
-                OutlinedTextField(
-                    value = pin,
-                    onValueChange = { pin = it.filter { c -> c.isDigit() }.take(4) },
-                    label = { Text("رمز ۴ رقمی جدید") },
-                    singleLine = true,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = pin,
+                        onValueChange = { pin = it.filter { c -> c.isDigit() }.take(4); mismatch = false },
+                        label = { Text("رمز ۴ رقمی جدید") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = confirmPin,
+                        onValueChange = { confirmPin = it.filter { c -> c.isDigit() }.take(4); mismatch = false },
+                        label = { Text("تکرار رمز ۴ رقمی") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        isError = mismatch,
+                        singleLine = true,
+                    )
+                    if (mismatch) {
+                        Text("رمز و تکرار آن یکسان نیستند", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
             },
             confirmButton = {
                 Button(onClick = {
-                    if (pin.length == 4) { onSetPin(pin); showPinDialog = false }
+                    if (pin.length == 4 && pin == confirmPin) {
+                        onSetPin(pin)
+                        showPinDialog = false
+                    } else if (pin.length == 4) {
+                        mismatch = true
+                    }
                 }) { Text("ذخیره") }
             },
             dismissButton = {
@@ -633,7 +756,13 @@ fun SettingsVaultScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("برای پشتیبان امن .hplus یک رمز عبور وارد کنید؛ یا خالی بگذارید تا فایل JSON ساده ساخته شود.", style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(value = pass, onValueChange = { pass = it }, label = { Text("رمز عبور پشتیبان (اختیاری)") }, singleLine = true)
+                    OutlinedTextField(
+                        value = pass,
+                        onValueChange = { pass = it },
+                        label = { Text("رمز عبور پشتیبان (اختیاری)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                    )
                 }
             },
             confirmButton = {
@@ -654,7 +783,13 @@ fun SettingsVaultScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("در صورت رمزگذاری‌شده بودن فایل (.hplus)، رمز عبور را وارد کنید.", style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(value = pass, onValueChange = { pass = it }, label = { Text("رمز عبور (در صورت نیاز)") }, singleLine = true)
+                    OutlinedTextField(
+                        value = pass,
+                        onValueChange = { pass = it },
+                        label = { Text("رمز عبور (در صورت نیاز)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                    )
                 }
             },
             confirmButton = {

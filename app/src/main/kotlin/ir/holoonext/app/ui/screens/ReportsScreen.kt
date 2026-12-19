@@ -1,5 +1,6 @@
 package ir.holoonext.app.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,15 +16,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import ir.holoonext.app.core.jalali.EpochDayRange
 import ir.holoonext.app.core.jalali.JalaliDate
@@ -41,13 +42,16 @@ import ir.holoonext.app.ui.HolooUiState
 import ir.holoonext.app.ui.components.CashflowBarChart
 import ir.holoonext.app.ui.components.CategoryDonutChart
 import ir.holoonext.app.ui.components.EmptyStateCard
+import ir.holoonext.app.ui.components.HolooSegmentedControl
 import ir.holoonext.app.ui.components.MoneyText
 import ir.holoonext.app.ui.theme.HolooTheme
+import ir.holoonext.app.ui.theme.tabularPersian
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReportsScreen(
     state: HolooUiState,
+    onShiftMonth: (Int) -> Unit,
+    onResetMonth: () -> Unit,
     onExport: (format: String, range: EpochDayRange) -> Unit,
 ) {
     var periodIdx by remember { mutableIntStateOf(0) } // 0=Month, 1=Year, 2=All
@@ -78,19 +82,44 @@ fun ReportsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Text("گزارش‌ها و تحلیل مالی", style = MaterialTheme.typography.headlineSmall)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("گزارش‌ها و تحلیل مالی", style = MaterialTheme.typography.headlineSmall)
+                if (periodIdx == 0) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { onShiftMonth(-1) }, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = "ماه قبل")
+                            }
+                            Text(
+                                text = state.selectedMonth.formatMonthYear(state.prefs.persianDigits),
+                                style = MaterialTheme.typography.labelMedium.tabularPersian(state.prefs.persianDigits),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(onClick = onResetMonth)
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                            )
+                            IconButton(onClick = { onShiftMonth(1) }, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Rounded.ChevronLeft, contentDescription = "ماه بعد")
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         item {
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                listOf("ماهانه", "سالانه", "همه زمان‌ها").forEachIndexed { idx, label ->
-                    SegmentedButton(
-                        selected = periodIdx == idx,
-                        onClick = { periodIdx = idx },
-                        shape = SegmentedButtonDefaults.itemShape(idx, 3),
-                    ) { Text(label) }
-                }
-            }
+            HolooSegmentedControl(
+                items = listOf("ماهانه", "سالانه", "همه زمان‌ها"),
+                selectedIndex = periodIdx,
+                onSelect = { periodIdx = it },
+            )
         }
 
         // KPI Row
@@ -157,15 +186,12 @@ fun ReportsScreen(
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text("تفکیک دسته‌بندی‌ها", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(10.dp))
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        listOf("هزینه‌ها", "درآمدها").forEachIndexed { idx, label ->
-                            SegmentedButton(
-                                selected = catMode == idx,
-                                onClick = { catMode = idx },
-                                shape = SegmentedButtonDefaults.itemShape(idx, 2),
-                            ) { Text(label) }
-                        }
-                    }
+                    HolooSegmentedControl(
+                        items = listOf("هزینه‌ها", "درآمدها"),
+                        selectedIndex = catMode,
+                        onSelect = { catMode = it },
+                        selectedColors = listOf(HolooTheme.semantic.expense, HolooTheme.semantic.income),
+                    )
                     Spacer(Modifier.height(12.dp))
                     if (breakdown.isEmpty()) {
                         EmptyStateCard(

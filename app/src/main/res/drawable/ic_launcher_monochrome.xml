@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Simplified single-tone emblem for Android 13+ Material You themed icons -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M54,40 C48,32 34,33 30,45 C25,60 35,76 54,81 C73,76 83,60 78,45 C74,33 60,32 54,40 Z M40,51 h28 a4.5,4.5 0 0 1 4.5,4.5 v11 a4.5,4.5 0 0 1 -4.5,4.5 h-28 a4.5,4.5 0 0 1 -4.5,-4.5 v-11 a4.5,4.5 0 0 1 4.5,-4.5 z M40,63 h12 v3 h-12 z M59,62 h9 v5 h-9 z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M53.5,39 C54.5,29 62.5,23 71,24.5 C69.5,33.5 62,39 53.5,39 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M71.5,29 h3 v14 h-3 z M66,34.5 h14 v3 h-14 z" />
+</vector>

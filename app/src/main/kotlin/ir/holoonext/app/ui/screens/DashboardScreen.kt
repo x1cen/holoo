@@ -20,12 +20,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -66,13 +67,15 @@ import ir.holoonext.app.ui.theme.tabularPersian
 fun DashboardScreen(
     state: HolooUiState,
     onShiftMonth: (Int) -> Unit,
+    onResetMonth: () -> Unit,
     onToggleMask: () -> Unit,
     onOpenSmsTriage: () -> Unit,
     onOpenChecksLoans: () -> Unit,
     onOpenLedger: () -> Unit,
     onOpenAccounts: () -> Unit,
     onOpenPlanning: () -> Unit,
-    onQuickAdd: () -> Unit,
+    onQuickAddMode: (Int) -> Unit,
+    onEditTransaction: (TransactionEntity) -> Unit,
     onCopied: (String) -> Unit,
 ) {
     val unit = state.prefs.currencyUnit
@@ -112,15 +115,19 @@ fun DashboardScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { onShiftMonth(-1) }, modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "ماه قبل")
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = "ماه قبل")
                         }
                         Text(
                             text = state.selectedMonth.formatMonthYear(fa),
                             style = MaterialTheme.typography.labelLarge.tabularPersian(fa),
                             color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(onClick = onResetMonth)
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
                         )
                         IconButton(onClick = { onShiftMonth(1) }, modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "ماه بعد")
+                            Icon(Icons.Rounded.ChevronLeft, contentDescription = "ماه بعد")
                         }
                     }
                 }
@@ -149,11 +156,24 @@ fun DashboardScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "موجودی کل دارایی‌ها",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White.copy(alpha = 0.8f),
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "موجودی کل دارایی‌ها",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White.copy(alpha = 0.85f),
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color.White.copy(alpha = 0.16f),
+                            ) {
+                                Text(
+                                    text = unit.labelFa,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFCCFBF1),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
                         IconButton(onClick = onToggleMask) {
                             Icon(
                                 imageVector = if (masked) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
@@ -228,6 +248,47 @@ fun DashboardScreen(
                         }
                     }
                 }
+            }
+        }
+
+        // 2.5 Quick Actions Row
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                QuickActionTile(
+                    label = "ثبت هزینه",
+                    icon = Icons.Rounded.ArrowUpward,
+                    tint = HolooTheme.semantic.expense,
+                    bg = HolooTheme.semantic.expenseContainer,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onQuickAddMode(0) },
+                )
+                QuickActionTile(
+                    label = "ثبت درآمد",
+                    icon = Icons.Rounded.ArrowDownward,
+                    tint = HolooTheme.semantic.income,
+                    bg = HolooTheme.semantic.incomeContainer,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onQuickAddMode(1) },
+                )
+                QuickActionTile(
+                    label = "انتقال وجه",
+                    icon = Icons.Rounded.SwapHoriz,
+                    tint = HolooTheme.semantic.transfer,
+                    bg = HolooTheme.semantic.transferContainer,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onQuickAddMode(2) },
+                )
+                QuickActionTile(
+                    label = "پیامک بانکی",
+                    icon = Icons.Rounded.Sms,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    bg = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.weight(1f),
+                    onClick = onOpenSmsTriage,
+                )
             }
         }
 
@@ -318,7 +379,7 @@ fun DashboardScreen(
                         }
                     }
                     Icon(
-                        Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -453,7 +514,7 @@ fun DashboardScreen(
                     title = "هنوز تراکنشی ثبت نشده است",
                     subtitle = "با دکمه ثبت سریع، اولین درآمد، هزینه یا انتقال خود را ثبت کنید.",
                     actionLabel = "ثبت اولین تراکنش",
-                    onAction = onQuickAdd,
+                    onAction = { onQuickAddMode(0) },
                 )
             }
         } else {
@@ -468,9 +529,50 @@ fun DashboardScreen(
                     unit = unit,
                     persianDigits = fa,
                     masked = masked,
-                    onClick = onOpenLedger,
+                    onClick = { onEditTransaction(tx) },
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun QuickActionTile(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    bg: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(bg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

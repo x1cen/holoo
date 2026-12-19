@@ -211,6 +211,10 @@ class MainViewModel(
         selectedMonth.value = selectedMonth.value.plusMonthsClamped(delta, 1)
     }
 
+    fun resetToCurrentMonth() {
+        selectedMonth.value = JalaliDate.today().startOfMonth()
+    }
+
     fun emitMessage(msg: String) {
         _events.tryEmit(UiEvent.Message(msg))
     }
@@ -283,6 +287,18 @@ class MainViewModel(
             repository.saveTransfer(sourceId, destId, amountRials, feeRials, feeCatId, dateEpochDay, desc)
         }.onSuccess { emitMessage("انتقال وجه با موفقیت ثبت شد") }
             .onFailure { emitMessage(it.message ?: "خطا در انتقال وجه") }
+    }
+
+    fun updateTransferPair(
+        primaryId: Long,
+        amountRials: Long,
+        dateEpochDay: Long,
+        description: String,
+    ) = viewModelScope.launch {
+        runCatching {
+            repository.updateTransferPair(primaryId, amountRials, dateEpochDay, description)
+        }.onSuccess { emitMessage("انتقال وجه به‌روزرسانی شد") }
+            .onFailure { emitMessage(it.message ?: "خطا در ویرایش انتقال") }
     }
 
     fun deleteTransaction(txId: Long) = viewModelScope.launch {
@@ -373,6 +389,15 @@ class MainViewModel(
         emitMessage("پیامک در دفتر تراکنش‌ها ثبت شد")
     }
 
+    fun approveAllPendingSms() = viewModelScope.launch {
+        val defaultAccId = uiState.value.accounts.firstOrNull()?.id ?: run {
+            emitMessage("ابتدا یک حساب بانکی تعریف کنید")
+            return@launch
+        }
+        val count = repository.approveAllPendingSms(defaultAccId)
+        emitMessage("${JalaliDate.toPersianDigits(count.toString())} پیامک در دفتر تراکنش‌ها ثبت شد")
+    }
+
     fun setSmsState(smsId: Long, state: SmsQueueState) = viewModelScope.launch {
         repository.setSmsState(smsId, state)
     }
@@ -393,6 +418,10 @@ class MainViewModel(
     }
 
     fun deleteAccount(acc: AccountEntity) = viewModelScope.launch {
+        if (uiState.value.accounts.size <= 1) {
+            emitMessage("حداقل یک حساب باید باقی بماند")
+            return@launch
+        }
         repository.deleteAccount(acc)
         emitMessage("حساب حذف شد")
     }

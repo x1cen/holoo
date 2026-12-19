@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,6 +78,7 @@ fun AmountKeypadSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
         ) {
@@ -142,28 +144,30 @@ fun AmountKeypadSheet(
 
             Spacer(Modifier.height(14.dp))
 
-            // Operator row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf("C", "÷", "×", "−", "+").forEach { op ->
-                    val isClear = op == "C"
-                    FilledTonalButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            expression = if (isClear) "" else MathExpressionEvaluator.appendOperator(expression, op)
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp),
-                        shape = RoundedCornerShape(14.dp),
-                    ) {
-                        Text(
-                            text = op,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = if (isClear) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                        )
+            // Operator row (explicit LTR order: C, ÷, ×, −, +)
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf("C", "÷", "×", "−", "+").forEach { op ->
+                        val isClear = op == "C"
+                        FilledTonalButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                expression = if (isClear) "" else MathExpressionEvaluator.appendOperator(expression, op)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(52.dp),
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Text(
+                                text = op,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = if (isClear) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 }
             }
@@ -189,7 +193,11 @@ fun AmountKeypadSheet(
                                     modifier = Modifier.weight(1f),
                                 ) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    if (expression.length < 24) expression += d
+                                    if (expression == "0") {
+                                        expression = d
+                                    } else if (expression.length < 24) {
+                                        expression += d
+                                    }
                                 }
                             }
                         }
