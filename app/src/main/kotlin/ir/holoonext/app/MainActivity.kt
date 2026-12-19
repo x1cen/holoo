@@ -1,0 +1,370 @@
+package ir.holoonext.app
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.EventNote
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import ir.holoonext.app.data.local.entity.TransactionEntity
+import ir.holoonext.app.ui.MainViewModel
+import ir.holoonext.app.ui.UiEvent
+import ir.holoonext.app.ui.components.PinLockOverlay
+import ir.holoonext.app.ui.screens.AccountsCategoriesScreen
+import ir.holoonext.app.ui.screens.ChecksLoansScreen
+import ir.holoonext.app.ui.screens.DashboardScreen
+import ir.holoonext.app.ui.screens.LedgerScreen
+import ir.holoonext.app.ui.screens.MoreHubScreen
+import ir.holoonext.app.ui.screens.PeopleDebtsScreen
+import ir.holoonext.app.ui.screens.PlanningScreen
+import ir.holoonext.app.ui.screens.QuickAddTransactionSheet
+import ir.holoonext.app.ui.screens.ReportsScreen
+import ir.holoonext.app.ui.screens.SettingsVaultScreen
+import ir.holoonext.app.ui.screens.SmsTriageScreen
+import ir.holoonext.app.ui.theme.HolooTheme
+
+private enum class AppRoute(val label: String, val icon: ImageVector?) {
+    HOME("خانه", Icons.Rounded.Home),
+    LEDGER("تراکنش‌ها", Icons.Rounded.SwapHoriz),
+    CHECKS_LOANS("چک و وام", Icons.Rounded.EventNote),
+    REPORTS("گزارش‌ها", Icons.Rounded.BarChart),
+    MORE("امکانات", Icons.Rounded.Apps),
+    SMS_TRIAGE("پیامک", null),
+    PLANNING("بودجه", null),
+    PEOPLE("اشخاص", null),
+    ACCOUNTS_CATS("حساب‌ها", null),
+    SETTINGS("تنظیمات", null),
+}
+
+class MainActivity : FragmentActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val app = application as HolooApplication
+
+        setContent {
+            val vm: MainViewModel = viewModel(
+                factory = MainViewModel.Factory(app.container.repository, app.container.preferences)
+            )
+            val state by vm.uiState.collectAsStateWithLifecycle()
+            var isUnlocked by remember { mutableStateOf(false) }
+            var backgroundedAtMillis by remember { mutableLongStateOf(0L) }
+            val lifecycleOwner = LocalLifecycleOwner.current
+
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_STOP -> {
+                            backgroundedAtMillis = System.currentTimeMillis()
+                        }
+                        Lifecycle.Event.ON_START -> {
+                            if (backgroundedAtMillis > 0L && System.currentTimeMillis() - backgroundedAtMillis >= 30_000L) {
+                                isUnlocked = false
+                            }
+                            backgroundedAtMillis = 0L
+                        }
+                        else -> Unit
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+
+            LaunchedEffect(state.prefs.screenshotProtection, state.prefs.pinEnabled, isUnlocked) {
+                if (state.prefs.screenshotProtection || (state.prefs.pinEnabled && !isUnlocked)) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
+
+            HolooTheme(
+                themeMode = state.prefs.themeMode,
+                dynamicColors = state.prefs.dynamicColors,
+            ) {
+                val pinRecord = state.prefs.toPinRecord()
+                when {
+                    !state.prefsLoaded -> {
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = MaterialTheme.colorScheme.background,
+                        ) {}
+                    }
+                    pinRecord != null && !isUnlocked -> {
+                        PinLockOverlay(
+                            pinRecord = pinRecord,
+                            biometricEnabled = state.prefs.biometricEnabled,
+                            persianDigits = state.prefs.persianDigits,
+                            failedAttempts = state.prefs.pinFailedAttempts,
+                            lockoutUntilMillis = state.prefs.pinLockoutUntilMillis,
+                            onRecordFailure = vm::recordPinFailure,
+                            onClearFailures = {
+                                vm.clearPinFailures()
+                            },
+                            onRequestBiometric = {
+                                promptBiometric {
+                                    vm.clearPinFailures()
+                                    isUnlocked = true
+                                }
+                            },
+                            onUnlocked = { isUnlocked = true },
+                        )
+                    }
+                    else -> {
+                        HolooAppScaffold(vm = vm, state = state)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun promptBiometric(onSuccess: () -> Unit) {
+        val executor = ContextCompat.getMainExecutor(this)
+        val prompt = BiometricPrompt(
+            this,
+            executor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    onSuccess()
+                }
+            }
+        )
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("باز کردن هلو پلاس")
+            .setSubtitle("برای دسترسی به داده‌های مالی هویت خود را تأیید کنید")
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            .setNegativeButtonText("استفاده از رمز")
+            .build()
+        prompt.authenticate(info)
+    }
+}
+
+@Composable
+private fun HolooAppScaffold(
+    vm: MainViewModel,
+    state: ir.holoonext.app.ui.HolooUiState,
+) {
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    var currentRoute by remember { mutableStateOf(AppRoute.HOME) }
+    var showQuickAdd by remember { mutableStateOf(false) }
+    var editingTx by remember { mutableStateOf<TransactionEntity?>(null) }
+
+    LaunchedEffect(Unit) {
+        vm.events.collect { event ->
+            when (event) {
+                is UiEvent.Message -> snackbarHostState.showSnackbar(event.text)
+                is UiEvent.UndoDelete -> {
+                    val res = snackbarHostState.showSnackbar(
+                        message = event.text,
+                        actionLabel = "واگرد",
+                        duration = SnackbarDuration.Long,
+                    )
+                    if (res == SnackbarResult.ActionPerformed) {
+                        vm.undoDelete(event.snapshot)
+                    }
+                }
+                is UiEvent.ShareFile -> {
+                    val uri = FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.fileprovider",
+                        event.file,
+                    )
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = event.mimeType
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(shareIntent, event.title))
+                }
+            }
+        }
+    }
+
+    val topTabs = listOf(AppRoute.HOME, AppRoute.LEDGER, AppRoute.CHECKS_LOANS, AppRoute.REPORTS, AppRoute.MORE)
+    val showChrome = currentRoute in topTabs
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        bottomBar = {
+            if (showChrome) {
+                NavigationBar {
+                    topTabs.forEach { tab ->
+                        NavigationBarItem(
+                            selected = currentRoute == tab,
+                            onClick = { currentRoute = tab },
+                            icon = { Icon(tab.icon!!, contentDescription = tab.label) },
+                            label = { Text(tab.label, maxLines = 1) },
+                        )
+                    }
+                }
+            }
+        },
+        floatingActionButton = {
+            if (currentRoute == AppRoute.HOME || currentRoute == AppRoute.LEDGER) {
+                FloatingActionButton(
+                    onClick = {
+                        editingTx = null
+                        showQuickAdd = true
+                    },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "ثبت سریع")
+                }
+            }
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            when (currentRoute) {
+                AppRoute.HOME -> DashboardScreen(
+                    state = state,
+                    onShiftMonth = vm::shiftMonth,
+                    onToggleMask = vm::toggleHideBalances,
+                    onOpenSmsTriage = { currentRoute = AppRoute.SMS_TRIAGE },
+                    onOpenChecksLoans = { currentRoute = AppRoute.CHECKS_LOANS },
+                    onOpenLedger = { currentRoute = AppRoute.LEDGER },
+                    onOpenAccounts = { currentRoute = AppRoute.ACCOUNTS_CATS },
+                    onOpenPlanning = { currentRoute = AppRoute.PLANNING },
+                    onQuickAdd = { editingTx = null; showQuickAdd = true },
+                    onCopied = vm::emitMessage,
+                )
+                AppRoute.LEDGER -> LedgerScreen(
+                    state = state,
+                    onOpenSmsTriage = { currentRoute = AppRoute.SMS_TRIAGE },
+                    onEditTransaction = { editingTx = it; showQuickAdd = true },
+                    onDeleteTransaction = vm::deleteTransaction,
+                    onQuickAdd = { editingTx = null; showQuickAdd = true },
+                )
+                AppRoute.CHECKS_LOANS -> ChecksLoansScreen(
+                    state = state,
+                    onSaveCheck = vm::saveCheck,
+                    onUpdateCheckStatus = vm::updateCheckStatus,
+                    onDeleteCheck = vm::deleteCheck,
+                    onCreateLoan = vm::createLoan,
+                    onPayInstallment = vm::payInstallment,
+                    onRevertInstallment = vm::revertInstallment,
+                    onFinishLoan = vm::finishLoanEarly,
+                    onDeleteLoan = vm::deleteLoan,
+                )
+                AppRoute.REPORTS -> ReportsScreen(
+                    state = state,
+                    onExport = { fmt, range -> vm.exportTransactionsReport(context, fmt, range) },
+                )
+                AppRoute.MORE -> MoreHubScreen(
+                    state = state,
+                    onOpenSms = { currentRoute = AppRoute.SMS_TRIAGE },
+                    onOpenPlanning = { currentRoute = AppRoute.PLANNING },
+                    onOpenPeople = { currentRoute = AppRoute.PEOPLE },
+                    onOpenAccountsCats = { currentRoute = AppRoute.ACCOUNTS_CATS },
+                    onOpenSettings = { currentRoute = AppRoute.SETTINGS },
+                )
+                AppRoute.SMS_TRIAGE -> SmsTriageScreen(
+                    state = state,
+                    onBack = { currentRoute = AppRoute.HOME },
+                    onScanInbox = { vm.scanSmsInbox(context) },
+                    onParseSandbox = vm::parseSandboxSms,
+                    onApproveSms = vm::approveSms,
+                    onSetSmsState = vm::setSmsState,
+                    onSaveAutoRule = vm::saveAutoRule,
+                    onDeleteAutoRule = vm::deleteAutoRule,
+                )
+                AppRoute.PLANNING -> PlanningScreen(
+                    state = state,
+                    onBack = { currentRoute = AppRoute.MORE },
+                    onSaveBudget = vm::saveBudget,
+                    onDeleteBudget = vm::deleteBudget,
+                    onSaveGoal = vm::saveGoal,
+                    onContributeGoal = vm::contributeGoal,
+                    onSaveRecurring = vm::saveRecurring,
+                    onPostRecurring = vm::postRecurring,
+                )
+                AppRoute.PEOPLE -> PeopleDebtsScreen(
+                    state = state,
+                    onBack = { currentRoute = AppRoute.MORE },
+                    onSavePerson = vm::savePerson,
+                    onSettle = vm::settlePerson,
+                )
+                AppRoute.ACCOUNTS_CATS -> AccountsCategoriesScreen(
+                    state = state,
+                    onBack = { currentRoute = AppRoute.MORE },
+                    onSaveAccount = vm::saveAccount,
+                    onSaveCategory = vm::saveCategory,
+                )
+                AppRoute.SETTINGS -> SettingsVaultScreen(
+                    state = state,
+                    onBack = { currentRoute = AppRoute.MORE },
+                    onSetCurrency = vm::setCurrencyUnit,
+                    onSetPersianDigits = vm::setPersianDigits,
+                    onSetTheme = vm::setThemeMode,
+                    onSetDynamicColors = vm::setDynamicColors,
+                    onSetScreenshotProtection = vm::setScreenshotProtection,
+                    onSetReminders = vm::setRemindersEnabled,
+                    onSetBiometric = vm::setBiometricEnabled,
+                    onSetPin = vm::setPin,
+                    onExportBackup = { pass -> vm.exportBackup(context, pass) },
+                    onRestoreBackup = { uri, pass -> vm.restoreBackup(context, uri, pass) },
+                    onImportLegacyHdb = { uri, isToman -> vm.importLegacyHdb(context, uri, isToman) },
+                )
+            }
+        }
+    }
+
+    if (showQuickAdd) {
+        QuickAddTransactionSheet(
+            state = state,
+            editing = editingTx,
+            onDismiss = { showQuickAdd = false; editingTx = null },
+            onSaveTransaction = vm::saveTransaction,
+            onSaveTransfer = vm::saveTransfer,
+        )
+    }
+}

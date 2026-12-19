@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">هلو پلاس</string>
+    <string name="widget_label">خلاصه مالی هلو پلاس</string>
+    <string name="widget_description">نمایش موجودی کل، درآمد و هزینه ماه و ثبت سریع</string>
+    <string name="notif_channel_checks">یادآور چک‌ها</string>
+    <string name="notif_channel_loans">یادآور اقساط وام</string>
+    <string name="notif_channel_recurring">یادآور پرداخت‌های دوره‌ای</string>
+</resources>

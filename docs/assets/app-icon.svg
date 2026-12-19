@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 108 108" role="img" aria-label="Holoo Plus App Icon">
+  <defs>
+    <clipPath id="squircle">
+      <rect x="0" y="0" width="108" height="108" rx="24" ry="24" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#squircle)">
+    <path fill="#0F766E" d="M0,0h108v108h-108z" />
+    <path fill="#115E59" d="M0,62 Q54,40 108,68 L108,108 L0,108 Z" />
+    <path fill="#FFFFFF" d="M34,34 h40 a10,10 0 0 1 10,10 v24 a10,10 0 0 1 -10,10 h-40 a10,10 0 0 1 -10,-10 v-24 a10,10 0 0 1 10,-10 z" />
+    <path fill="#0F766E" d="M34,42 h40 v6 h-40 z" />
+    <path fill="#5EEAD4" d="M62,56 h16 a4,4 0 0 1 4,4 v4 a4,4 0 0 1 -4,4 h-16 a4,4 0 0 1 -4,-4 v-4 a4,4 0 0 1 4,-4 z" />
+    <path fill="#0F766E" d="M34,58 h14 a2,2 0 0 1 0,4 h-14 a2,2 0 0 1 0,-4 z" />
+    <path fill="#34D399" d="M54,23 l5,8 h-10 z" />
+  </g>
+</svg>

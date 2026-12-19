@@ -1,0 +1,342 @@
+name: Android CI & Release
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+    inputs:
+      build_release:
+        description: "Build signed R8 Release APKs (all ABIs) & AAB"
+        required: false
+        type: boolean
+        default: true
+      run_lint:
+        description: "Run Android Lint report"
+        required: false
+        type: boolean
+        default: true
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+env:
+  GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dkotlin.daemon.jvm.options=-Xmx2g"
+
+jobs:
+  build-and-test:
+    name: Unit Tests & Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Temurin JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle (with Enhanced Caching)
+        uses: gradle/actions/setup-gradle@v6.5.0
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Ensure Android SDK 35 is available
+        run: |
+          if [ ! -d "${ANDROID_HOME}/platforms/android-35" ]; then
+            yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
+
+      - name: Run unit tests & build Debug APK
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest assembleDebug --parallel --build-cache --max-workers=4 --stacktrace
+
+      - name: Stage Debug APK & checksum
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/holoo-plus-debug.apk
+          (cd dist && sha256sum holoo-plus-debug.apk > SHA256SUMS-debug.txt)
+          ls -lh dist/
+
+      - name: Write test & APK summary
+        if: always()
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import glob, os, xml.etree.ElementTree as ET
+
+          print("## Holoo Plus — Unit Tests & Debug APK")
+          print()
+
+          files = sorted(glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml"))
+          total = failed = errors = skipped = 0
+          elapsed = 0.0
+          suites = []
+          for f in files:
+              root = ET.parse(f).getroot()
+              t = int(root.attrib.get("tests", 0))
+              fl = int(root.attrib.get("failures", 0))
+              er = int(root.attrib.get("errors", 0))
+              sk = int(root.attrib.get("skipped", 0))
+              tm = float(root.attrib.get("time", 0.0))
+              total += t; failed += fl; errors += er; skipped += sk; elapsed += tm
+              suites.append((root.attrib.get("name", os.path.basename(f)), t, fl + er, sk, tm))
+
+          passed = total - failed - errors - skipped
+          print("| Total | Passed | Failed | Errors | Skipped | Time |")
+          print("|---:|---:|---:|---:|---:|---:|")
+          print(f"| {total} | {passed} | {failed} | {errors} | {skipped} | {elapsed:.2f}s |")
+          print()
+
+          if suites:
+              print("<details><summary>Test suite breakdown</summary>\n")
+              print("| Suite | Tests | Fail/Err | Skip | Time |")
+              print("|---|---:|---:|---:|---:|")
+              for name, t, fe, sk, tm in suites:
+                  print(f"| `{name}` | {t} | {fe} | {sk} | {tm:.2f}s |")
+              print("\n</details>\n")
+
+          apk = "dist/holoo-plus-debug.apk"
+          sha_file = "dist/SHA256SUMS-debug.txt"
+          if os.path.exists(apk):
+              size_mb = os.path.getsize(apk) / (1024 * 1024)
+              sha = open(sha_file).read().strip().split()[0] if os.path.exists(sha_file) else "n/a"
+              print(f"- **Debug APK:** `holoo-plus-debug.apk` ({size_mb:.2f} MB)")
+              print(f"- **SHA-256:** `{sha}`")
+          PY
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: holoo-plus-debug-apk
+          path: |
+            dist/holoo-plus-debug.apk
+            dist/SHA256SUMS-debug.txt
+          retention-days: 30
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-reports
+          path: |
+            app/build/test-results/testDebugUnitTest/
+            app/build/reports/tests/testDebugUnitTest/
+          retention-days: 14
+
+  release-build:
+    name: Signed R8 Release (All ABIs & AAB)
+    needs: [build-and-test]
+    if: >-
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))) ||
+      (github.event_name == 'workflow_dispatch' && inputs.build_release != false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Temurin JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle (warm cache)
+        uses: gradle/actions/setup-gradle@v6.5.0
+        with:
+          cache-read-only: false
+
+      - name: Ensure Android SDK 35 is available
+        run: |
+          if [ ! -d "${ANDROID_HOME}/platforms/android-35" ]; then
+            yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
+
+      - name: Build signed R8 Release APKs (all ABIs) & AAB
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          if [ -n "${SIGNING_KEYSTORE_BASE64:-}" ] && [ -n "${ANDROID_STORE_PASSWORD:-}" ] && [ -n "${ANDROID_KEY_ALIAS:-}" ] && [ -n "${ANDROID_KEY_PASSWORD:-}" ]; then
+            printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 -d > "${RUNNER_TEMP}/release.jks"
+            chmod 600 "${RUNNER_TEMP}/release.jks"
+            export ANDROID_KEYSTORE_PATH="${RUNNER_TEMP}/release.jks"
+            echo "SIGNING_MODE=production (RSA-4096 v1/v2/v3)" > "${RUNNER_TEMP}/signing-mode.txt"
+            echo "Using production release keystore (step-scoped credentials)."
+          else
+            export ALLOW_DEBUG_SIGN_RELEASE=true
+            echo "SIGNING_MODE=debug-signed (fallback)" > "${RUNNER_TEMP}/signing-mode.txt"
+            echo "No signing secrets configured; falling back to debug-signed R8 release."
+          fi
+
+          # Clean previous APK outputs before building ABI splits
+          rm -rf app/build/outputs/apk/release app/build/outputs/bundle/release
+          ./gradlew assembleRelease -PenableAbiSplits=true --parallel --build-cache --max-workers=4 --stacktrace
+          ./gradlew bundleRelease --parallel --build-cache --max-workers=4 --stacktrace
+
+      - name: Cleanup runner keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/release.jks"
+
+      - name: Stage all ABI APKs, verify signatures & compute checksums
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          rm -f dist/*
+
+          APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "apksigner not found in ${ANDROID_HOME}/build-tools" >&2
+            exit 1
+          fi
+
+          ABIS=("arm64-v8a" "armeabi-v7a" "x86_64" "x86" "universal")
+          COUNT=0
+          for abi in "${ABIS[@]}"; do
+            SRC="$(find app/build/outputs/apk/release -maxdepth 1 -name "*-${abi}-release*.apk" | head -n 1)"
+            if [ -z "$SRC" ]; then
+              echo "Missing release APK for ABI: ${abi}" >&2
+              ls -la app/build/outputs/apk/release >&2 || true
+              exit 1
+            fi
+            cp "$SRC" "dist/holoo-plus-release-${abi}.apk"
+            COUNT=$((COUNT + 1))
+          done
+
+          if [ "$COUNT" -ne 5 ]; then
+            echo "Expected 5 ABI APKs, found ${COUNT}" >&2
+            exit 1
+          fi
+
+          AAB_PATH="$(find app/build/outputs/bundle/release -maxdepth 1 -name "*.aab" | head -n 1)"
+          if [ -z "$AAB_PATH" ]; then
+            echo "Missing release AAB!" >&2
+            exit 1
+          fi
+          cp "$AAB_PATH" dist/holoo-plus-release.aab
+
+          SIGNING_MODE="$(cat "${RUNNER_TEMP}/signing-mode.txt" 2>/dev/null || echo "unknown")"
+          rm -f "${RUNNER_TEMP}/signing-mode.txt"
+
+          (cd dist && sha256sum holoo-plus-release-*.apk holoo-plus-release.aab > SHA256SUMS-release.txt)
+
+          {
+            echo "## Holoo Plus — Signed R8 Release Artifacts (${SIGNING_MODE})"
+            echo ""
+            echo "| Artifact | ABI | Size | Signature | SHA-256 |"
+            echo "|---|---|---:|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          for abi in "${ABIS[@]}"; do
+            FILE="dist/holoo-plus-release-${abi}.apk"
+            echo "=== Verifying ${FILE} ==="
+            VERIFY_OUT="$("$APKSIGNER" verify --print-certs "$FILE")"
+            echo "$VERIFY_OUT"
+            CERT_DN="$(echo "$VERIFY_OUT" | grep -m1 'certificate DN:' | sed 's/^.*DN: //' || true)"
+            SIZE="$(du -h "$FILE" | cut -f1)"
+            SHA="$(awk -v f="holoo-plus-release-${abi}.apk" '$2 == f {print $1}' dist/SHA256SUMS-release.txt)"
+            echo "| \`holoo-plus-release-${abi}.apk\` | \`${abi}\` | ${SIZE} | verified (\`${CERT_DN}\`) | \`${SHA}\` |" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+          AAB_SIZE="$(du -h dist/holoo-plus-release.aab | cut -f1)"
+          AAB_SHA="$(awk '$2 == "holoo-plus-release.aab" {print $1}' dist/SHA256SUMS-release.txt)"
+          echo "| \`holoo-plus-release.aab\` | Play Bundle (all) | ${AAB_SIZE} | signed | \`${AAB_SHA}\` |" >> "$GITHUB_STEP_SUMMARY"
+          ls -lh dist/
+
+      - name: Upload Release APKs artifact (all ABIs)
+        uses: actions/upload-artifact@v7
+        with:
+          name: holoo-plus-release-apks-all-abis
+          path: |
+            dist/holoo-plus-release-*.apk
+            dist/SHA256SUMS-release.txt
+          retention-days: 30
+
+      - name: Upload Release AAB artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: holoo-plus-release-aab
+          path: |
+            dist/holoo-plus-release.aab
+            dist/SHA256SUMS-release.txt
+          retention-days: 30
+
+      - name: Publish GitHub Release (on v* tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v3
+        with:
+          generate_release_notes: true
+          files: |
+            dist/holoo-plus-release-*.apk
+            dist/holoo-plus-release.aab
+            dist/SHA256SUMS-release.txt
+
+  android-lint:
+    name: Android Lint Report
+    needs: [build-and-test]
+    if: github.event_name != 'workflow_dispatch' || inputs.run_lint != false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Temurin JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle (read-only cache)
+        uses: gradle/actions/setup-gradle@v6.5.0
+        with:
+          cache-read-only: true
+
+      - name: Ensure Android SDK 35 is available
+        run: |
+          if [ ! -d "${ANDROID_HOME}/platforms/android-35" ]; then
+            yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
+
+      - name: Run Android Lint
+        continue-on-error: true
+        run: |
+          chmod +x gradlew
+          ./gradlew lintDebug --parallel --build-cache --max-workers=4
+
+      - name: Upload Lint report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-lint-report
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.xml
+          retention-days: 14

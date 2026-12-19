@@ -1,0 +1,4 @@
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keep class ir.holoonext.app.core.backup.** { *; }
+-keep class ir.holoonext.app.data.local.entity.** { *; }
+-dontwarn java.awt.**
