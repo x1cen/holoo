@@ -2,6 +2,7 @@ package ir.holoonext.app.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -87,25 +89,34 @@ fun ReportsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("گزارش‌ها و تحلیل مالی", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    "گزارش‌ها و تحلیل مالی",
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                )
                 if (periodIdx == 0) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { onShiftMonth(-1) }, modifier = Modifier.size(36.dp)) {
+                            IconButton(onClick = { onShiftMonth(-1) }, modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Rounded.ChevronRight, contentDescription = "ماه قبل")
                             }
-                            Text(
-                                text = state.selectedMonth.formatMonthYear(state.prefs.persianDigits),
-                                style = MaterialTheme.typography.labelMedium.tabularPersian(state.prefs.persianDigits),
+                            Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
+                                    .heightIn(min = 48.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable(onClick = onResetMonth)
-                                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                            )
-                            IconButton(onClick = { onShiftMonth(1) }, modifier = Modifier.size(36.dp)) {
+                                    .padding(horizontal = 4.dp),
+                            ) {
+                                Text(
+                                    text = state.selectedMonth.formatMonthYear(state.prefs.persianDigits),
+                                    style = MaterialTheme.typography.labelMedium.tabularPersian(state.prefs.persianDigits),
+                                )
+                            }
+                            IconButton(onClick = { onShiftMonth(1) }, modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Rounded.ChevronLeft, contentDescription = "ماه بعد")
                             }
                         }

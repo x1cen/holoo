@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -97,7 +98,7 @@ fun DashboardScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "هلو پلاس",
                         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
@@ -114,19 +115,24 @@ fun DashboardScreen(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { onShiftMonth(-1) }, modifier = Modifier.size(40.dp)) {
+                        IconButton(onClick = { onShiftMonth(-1) }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Rounded.ChevronRight, contentDescription = "ماه قبل")
                         }
-                        Text(
-                            text = state.selectedMonth.formatMonthYear(fa),
-                            style = MaterialTheme.typography.labelLarge.tabularPersian(fa),
-                            color = MaterialTheme.colorScheme.onSurface,
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable(onClick = onResetMonth)
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
-                        )
-                        IconButton(onClick = { onShiftMonth(1) }, modifier = Modifier.size(40.dp)) {
+                                .padding(horizontal = 6.dp),
+                        ) {
+                            Text(
+                                text = state.selectedMonth.formatMonthYear(fa),
+                                style = MaterialTheme.typography.labelLarge.tabularPersian(fa),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        IconButton(onClick = { onShiftMonth(1) }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Rounded.ChevronLeft, contentDescription = "ماه بعد")
                         }
                     }
@@ -146,7 +152,10 @@ fun DashboardScreen(
                     modifier = Modifier
                         .background(
                             Brush.linearGradient(
-                                listOf(Color(0xFF0F766E), Color(0xFF042F2E))
+                                listOf(
+                                    HolooTheme.semantic.heroGradientStart,
+                                    HolooTheme.semantic.heroGradientEnd,
+                                )
                             )
                         )
                         .padding(20.dp),
@@ -169,7 +178,7 @@ fun DashboardScreen(
                                 Text(
                                     text = unit.labelFa,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFCCFBF1),
+                                    color = HolooTheme.semantic.onHeroMuted,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                 )
                             }
@@ -203,7 +212,7 @@ fun DashboardScreen(
                             fa = fa,
                             masked = masked,
                             icon = Icons.Rounded.ArrowDownward,
-                            tint = Color(0xFF6EE7B7),
+                            tint = HolooTheme.semantic.onHeroIncome,
                             modifier = Modifier.weight(1f),
                         )
                         HeroMetricPill(
@@ -213,7 +222,7 @@ fun DashboardScreen(
                             fa = fa,
                             masked = masked,
                             icon = Icons.Rounded.ArrowUpward,
-                            tint = Color(0xFFFCA5A5),
+                            tint = HolooTheme.semantic.onHeroExpense,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -234,7 +243,7 @@ fun DashboardScreen(
                                 Text(
                                     text = "سقف خرج روزانه امن",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = Color(0xFFCCFBF1),
+                                    color = HolooTheme.semantic.onHeroMuted,
                                 )
                                 MoneyText(
                                     rials = state.safeToSpendDailyRials,

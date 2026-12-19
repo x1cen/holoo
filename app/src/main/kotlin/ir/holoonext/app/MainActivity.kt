@@ -8,6 +8,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -299,7 +301,12 @@ private fun HolooAppScaffold(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            when (currentRoute) {
+            Crossfade(
+                targetState = currentRoute,
+                animationSpec = tween(160),
+                label = "route_crossfade",
+            ) { route ->
+                when (route) {
                 AppRoute.HOME -> DashboardScreen(
                     state = state,
                     onShiftMonth = vm::shiftMonth,
@@ -407,6 +414,7 @@ private fun HolooAppScaffold(
                     onRestoreBackup = { uri, pass -> vm.restoreBackup(context, uri, pass) },
                     onImportLegacyHdb = { uri, isToman -> vm.importLegacyHdb(context, uri, isToman) },
                 )
+                }
             }
         }
     }

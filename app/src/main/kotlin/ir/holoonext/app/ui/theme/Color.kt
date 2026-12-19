@@ -46,7 +46,7 @@ val LightColorScheme = lightColorScheme(
     surfaceContainerHigh = Color(0xFFE2E8E5),
     surfaceContainerHighest = Color(0xFFD8E0DD),
     outline = Color(0xFF6B7C78),
-    outlineVariant = Color(0xFFCBD5D2),
+    outlineVariant = Color(0xFFB7C6C2),
 )
 
 // Tone-based dark surfaces (avoids harsh pure #000000)
@@ -79,7 +79,7 @@ val DarkColorScheme = darkColorScheme(
     surfaceContainerHigh = Color(0xFF1E2927),
     surfaceContainerHighest = Color(0xFF263431),
     outline = Color(0xFF60746F),
-    outlineVariant = Color(0xFF2A3835),
+    outlineVariant = Color(0xFF334743),
 )
 
 @Immutable
@@ -96,21 +96,31 @@ data class HolooSemanticColors(
     val warning: Color,
     val warningContainer: Color,
     val onWarningContainer: Color,
+    val heroGradientStart: Color,
+    val heroGradientEnd: Color,
+    val onHeroMuted: Color,
+    val onHeroIncome: Color,
+    val onHeroExpense: Color,
 )
 
 val LightSemanticColors = HolooSemanticColors(
-    income = Color(0xFF059669),
+    income = Color(0xFF047857),
     incomeContainer = Color(0xFFD1FAE5),
     onIncomeContainer = Color(0xFF064E3B),
-    expense = Color(0xFFDC2626),
+    expense = Color(0xFFB91C1C),
     expenseContainer = Color(0xFFFEE2E2),
     onExpenseContainer = Color(0xFF7F1D1D),
-    transfer = Color(0xFF2563EB),
+    transfer = Color(0xFF1D4ED8),
     transferContainer = Color(0xFFDBEAFE),
     onTransferContainer = Color(0xFF1E3A8A),
-    warning = Color(0xFFD97706),
+    warning = Color(0xFFB45309),
     warningContainer = Color(0xFFFEF3C7),
     onWarningContainer = Color(0xFF78350F),
+    heroGradientStart = Color(0xFF0F766E),
+    heroGradientEnd = Color(0xFF042F2E),
+    onHeroMuted = Color(0xFFCCFBF1),
+    onHeroIncome = Color(0xFF6EE7B7),
+    onHeroExpense = Color(0xFFFCA5A5),
 )
 
 val DarkSemanticColors = HolooSemanticColors(
@@ -126,6 +136,11 @@ val DarkSemanticColors = HolooSemanticColors(
     warning = Color(0xFFFBBF24),
     warningContainer = Color(0xFF78350F),
     onWarningContainer = Color(0xFFFEF3C7),
+    heroGradientStart = Color(0xFF0F766E),
+    heroGradientEnd = Color(0xFF042F2E),
+    onHeroMuted = Color(0xFFCCFBF1),
+    onHeroIncome = Color(0xFF6EE7B7),
+    onHeroExpense = Color(0xFFFCA5A5),
 )
 
 val LocalHolooSemanticColors = staticCompositionLocalOf { LightSemanticColors }

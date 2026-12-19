@@ -154,7 +154,7 @@ fun LedgerScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val labels = listOf("همه", "هزینه", "درآمد", "انتقال")
-            items(labels.size) { idx ->
+            items(labels.size, key = { "type_$it" }) { idx ->
                 FilterChip(
                     selected = filterType == idx,
                     onClick = { filterType = idx },

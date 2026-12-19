@@ -1,5 +1,6 @@
 package ir.holoonext.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,8 +10,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -33,11 +36,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import ir.holoonext.app.core.jalali.JalaliDate
 import ir.holoonext.app.core.security.PinCrypto
+import ir.holoonext.app.ui.theme.HolooMotion
 import ir.holoonext.app.ui.theme.tabularPersian
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -57,6 +63,7 @@ fun PinLockOverlay(
     onUnlocked: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
     var entered by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var verifying by remember { mutableStateOf(false) }
@@ -75,6 +82,7 @@ fun PinLockOverlay(
 
     fun onDigitPressed(digit: String) {
         if (isLockedOut || verifying || entered.length >= 4) return
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         errorMsg = null
         val next = entered + digit
         entered = next
@@ -114,7 +122,9 @@ fun PinLockOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -158,14 +168,16 @@ fun PinLockOverlay(
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 repeat(4) { idx ->
                     val filled = idx < entered.length
+                    val dotColor by animateColorAsState(
+                        targetValue = if (filled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        animationSpec = HolooMotion.expressiveFastEffects(),
+                        label = "pin_dot_$idx",
+                    )
                     Box(
                         modifier = Modifier
                             .size(16.dp)
                             .clip(CircleShape)
-                            .background(
-                                if (filled) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.outlineVariant
-                            )
+                            .background(dotColor)
                     )
                 }
             }
@@ -218,7 +230,12 @@ fun PinLockOverlay(
                             modifier = Modifier.weight(1f),
                         ) { onDigitPressed("0") }
                         Surface(
-                            onClick = { if (!verifying && entered.isNotEmpty()) entered = entered.dropLast(1) },
+                            onClick = {
+                                if (!verifying && entered.isNotEmpty()) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    entered = entered.dropLast(1)
+                                }
+                            },
                             enabled = !isLockedOut && !verifying,
                             modifier = Modifier.weight(1f).height(62.dp),
                             shape = RoundedCornerShape(18.dp),
